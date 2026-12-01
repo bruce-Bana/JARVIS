@@ -8,7 +8,8 @@ A local-first personal desktop assistant with a floating animated orb, SQLite me
 - Unified API provider pool with automatic fallback when a provider is down or rate-limited.
 - Presets for OpenAI, Groq, Cerebras, Google Gemini (OpenAI-compatible), OpenRouter, Together, DeepSeek, Mistral, Fireworks, SambaNova, NVIDIA NIM, Perplexity and local Ollama.
 - Custom OpenAI-compatible endpoints.
-- Generic OAuth 2.0 Authorization Code + PKCE helper for services that officially support desktop OAuth.
+- Official CLI-backed account sign-in paths for Google Gemini, GitHub Copilot, OpenAI Codex and Anthropic Claude (vendor CLIs own OAuth and credential storage).
+- Generic OAuth 2.0 Authorization Code + PKCE helper for other services that officially support public desktop OAuth.
 - Existing browser HUD, local-only server, SQLite memory and tasks remain available.
 
 ## Run on Windows
@@ -23,10 +24,10 @@ No third-party Python packages are required. The orb uses Tkinter, which is incl
 ## Provider aggregation
 JARVIS uses a FreeLLMAPI-style aggregator pattern: one router, multiple provider endpoints, ordered fallback and short cooldowns for failed endpoints. Each provider's own API key and model ID are used. It does not bypass rate limits, scrape provider sessions or reuse another app's private credentials. Free-tier availability, quotas, model IDs and pricing can change; check the official provider dashboard.
 
-See [docs/PROVIDERS.md](docs/PROVIDERS.md) for setup and [docs/OAUTH.md](docs/OAUTH.md) for OAuth requirements.
+See [docs/PROVIDERS.md](docs/PROVIDERS.md) for API setup, [docs/CLI-PROVIDERS.md](docs/CLI-PROVIDERS.md) for the four vendor sign-in integrations, [docs/OAUTH.md](docs/OAUTH.md) for OAuth requirements, and [docs/WINDOWS-INSTALLER.md](docs/WINDOWS-INSTALLER.md) for the Windows installer.
 
 ## OAuth support
-OAuth is provider-specific. JARVIS includes a PKCE helper for providers that officially allow public desktop clients. Provider-specific client IDs, endpoints, scopes, refresh and secure token storage must be configured according to each provider's published documentation. The helper does not extract tokens from installed apps or impersonate private clients.
+OAuth is provider-specific. For Gemini, Copilot, Codex and Claude, JARVIS invokes their official installed CLIs and leaves sign-in and token handling to those clients. Other providers can use the generic PKCE helper where public desktop OAuth is documented. JARVIS does not extract tokens from installed apps or impersonate private clients.
 
 ## Safety
 - Never commit `.env` or real API keys.
