@@ -15,7 +15,7 @@ A local-first personal desktop assistant with a floating animated orb, SQLite me
 ## Run on Windows
 For the packaged Windows installer, download `JARVIS-Setup-x64.exe` from the latest GitHub Actions artifact or Release. The installer launches the first-run setup wizard automatically.
 
-The wizard downloads the latest official Node.js LTS Windows archive, verifies its SHA-256 checksum, installs a private copy under your user profile, installs all four official provider CLIs, writes the provider configuration, and opens the vendor sign-in flows. It does not require Python, winget, or administrator access. You approve each account login in the provider's own browser/terminal window.
+The wizard downloads the official Node.js 22 Windows x64 archive, verifies its SHA-256 checksum, installs a private copy under your user profile, installs all four official provider CLIs, writes the provider configuration, and opens the vendor sign-in flows. It does not require Python, winget, or administrator access. You approve each account login in the provider's own browser/terminal window.
 
 API-key providers are also detected from `%APPDATA%\JARVIS\.env`; they are added to the same fallback pool automatically. Optional local Ollama is detected when already running.
 
