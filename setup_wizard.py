@@ -47,9 +47,13 @@ def install_private_node(log):
                                      headers={"User-Agent": "JARVIS-Setup/1.0"})
     with urllib.request.urlopen(request, timeout=30) as response:
         releases = json.loads(response.read().decode("utf-8"))
-    release = next((item for item in releases if item.get("lts")), None)
+    release = next((item for item in releases
+                    if item.get("version", "").startswith("v22.") and item.get("lts")), None)
     if not release:
-        raise RuntimeError("Could not find an official Node.js LTS release.")
+        release = next((item for item in releases
+                        if item.get("version", "").startswith("v22.")), None)
+    if not release:
+        raise RuntimeError("Could not find a supported official Node.js 22 release.")
     version = release["version"]
     archive = f"node-{version}-win-x64.zip"
     base = f"https://nodejs.org/dist/{version}/"
