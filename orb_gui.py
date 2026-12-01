@@ -1,4 +1,7 @@
-"""Complete native JARVIS desktop application. Tkinter + standard library only."""
+"""JARVIS native Windows desktop application.
+
+A compact, responsive Tkinter interface. No browser, HTML, webview, or batch launcher.
+"""
 import math
 import os
 import queue
@@ -10,15 +13,19 @@ from pathlib import Path
 
 import jarvis_multi
 
-BG = "#071321"
-PANEL = "#0b1c2c"
-PANEL2 = "#10283b"
-LINE = "#1b3b54"
-TEXT = "#e4f4ff"
-MUTED = "#88a9c1"
-BLUE = "#65c8ff"
-ACCENT = "#258ac4"
-GREEN = "#69d7b0"
+# Calm, high-contrast light-blue workspace palette.
+BG = "#edf4fa"
+SURFACE = "#ffffff"
+SURFACE_ALT = "#f5f9fd"
+SIDEBAR = "#f8fbff"
+LINE = "#dce7f1"
+TEXT = "#172b3d"
+MUTED = "#71869a"
+BLUE = "#3c9edb"
+BLUE_DARK = "#247db8"
+BLUE_PALE = "#e5f3fd"
+GREEN = "#269b78"
+RED = "#c85b65"
 FONT = "Segoe UI"
 
 
@@ -30,101 +37,175 @@ class JarvisApp:
         self.busy = False
         self.page = "Chat"
         self.nav = {}
-        self.page_frame = None
         self.animation_phase = 0.0
+        self.chat_bubbles = []
         self.root.title("JARVIS")
-        self.root.geometry("1180x760")
-        self.root.minsize(900, 600)
+        self.root.geometry("1240x800")
+        self.root.minsize(940, 640)
         self.root.configure(bg=BG)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._style()
         self._build_shell()
         self.show_page("Chat")
         self.root.after(80, self._pump)
-        self.root.after(40, self._animate_orb)
+        self.root.after(70, self._animate_orb)
 
     def _style(self):
         style = ttk.Style()
         style.theme_use("clam")
-        style.configure("Treeview", background=PANEL, fieldbackground=PANEL,
-                        foreground=TEXT, rowheight=32, borderwidth=0,
-                        font=(FONT, 10))
-        style.configure("Treeview.Heading", background=PANEL2, foreground=MUTED,
-                        relief="flat", font=(FONT, 9, "bold"))
-        style.map("Treeview", background=[("selected", "#17466a")],
-                  foreground=[("selected", TEXT)])
-        style.configure("TProgressbar", troughcolor=PANEL2, background=BLUE)
+        style.configure(
+            "Treeview", background=SURFACE, fieldbackground=SURFACE,
+            foreground=TEXT, rowheight=36, borderwidth=0,
+            font=(FONT, 9), relief="flat"
+        )
+        style.configure(
+            "Treeview.Heading", background=SURFACE_ALT, foreground=MUTED,
+            relief="flat", borderwidth=0, font=(FONT, 8, "bold"),
+            padding=(10, 9)
+        )
+        style.map(
+            "Treeview", background=[("selected", BLUE_PALE)],
+            foreground=[("selected", TEXT)]
+        )
+        style.configure(
+            "Vertical.TScrollbar", background=LINE, troughcolor=SURFACE,
+            bordercolor=SURFACE, arrowcolor=MUTED
+        )
+        style.configure(
+            "TProgressbar", troughcolor=BLUE_PALE, background=BLUE,
+            bordercolor=BLUE_PALE, lightcolor=BLUE, darkcolor=BLUE
+        )
 
     def _label(self, parent, value, size=10, color=TEXT, weight="normal", **kw):
-        return tk.Label(parent, text=value, bg=kw.pop("bg", PANEL), fg=color,
-                        font=(FONT, size, weight), **kw)
+        return tk.Label(
+            parent, text=value, bg=kw.pop("bg", SURFACE), fg=color,
+            font=(FONT, size, weight), **kw
+        )
 
-    def _button(self, parent, value, command, primary=False, **kw):
-        return tk.Button(parent, text=value, command=command,
-            bg=ACCENT if primary else PANEL2, fg=TEXT,
-            activebackground="#319bd4" if primary else "#1b3e58",
-            activeforeground="white", relief="flat", bd=0, cursor="hand2",
+    def _button(self, parent, value, command, primary=False, compact=False, **kw):
+        return tk.Button(
+            parent, text=value, command=command,
+            bg=BLUE if primary else SURFACE_ALT,
+            fg="#ffffff" if primary else TEXT,
+            activebackground=BLUE_DARK if primary else BLUE_PALE,
+            activeforeground="#ffffff" if primary else TEXT,
+            relief="flat", bd=0, cursor="hand2",
             font=(FONT, 9, "bold" if primary else "normal"),
-            padx=14, pady=9, **kw)
+            padx=12 if compact else 16, pady=7 if compact else 9,
+            highlightthickness=0, **kw
+        )
+
+    def _card(self, parent, padding=16):
+        frame = tk.Frame(
+            parent, bg=SURFACE, highlightbackground=LINE,
+            highlightthickness=1, bd=0
+        )
+        inner = tk.Frame(frame, bg=SURFACE)
+        inner.pack(fill="both", expand=True, padx=padding, pady=padding)
+        return frame, inner
 
     def _build_shell(self):
         shell = tk.Frame(self.root, bg=BG)
         shell.pack(fill="both", expand=True)
-        self.sidebar = tk.Frame(shell, bg="#081827", width=218)
+
+        self.sidebar = tk.Frame(shell, bg=SIDEBAR, width=206)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
-        brand = tk.Frame(self.sidebar, bg="#081827")
-        brand.pack(fill="x", padx=20, pady=(23, 24))
-        self._label(brand, "J A R V I S", 17, "#b9e8ff", "bold", bg="#081827").pack(anchor="w")
-        self._label(brand, "PERSONAL INTELLIGENCE", 7, MUTED, bg="#081827").pack(anchor="w", pady=(4, 0))
-        self._label(self.sidebar, "WORKSPACE", 8, "#587c98", "bold", bg="#081827").pack(anchor="w", padx=20, pady=(0, 9))
-        for name, glyph in (("Chat", "◉"), ("Memory", "◇"), ("Tasks", "▤"),
-                            ("Providers", "⌘"), ("Settings", "⚙")):
-            btn = tk.Button(self.sidebar, text=f"  {glyph}    {name}", anchor="w",
-                command=lambda n=name: self.show_page(n), bg="#081827", fg=MUTED,
-                activebackground="#102a40", activeforeground=TEXT, relief="flat",
-                bd=0, padx=15, pady=12, font=(FONT, 10), cursor="hand2")
-            btn.pack(fill="x", padx=10, pady=2)
+
+        brand = tk.Frame(self.sidebar, bg=SIDEBAR)
+        brand.pack(fill="x", padx=19, pady=(24, 26))
+        mark = tk.Canvas(brand, width=34, height=34, bg=SIDEBAR,
+                         highlightthickness=0)
+        mark.pack(side="left", padx=(0, 10))
+        mark.create_oval(3, 3, 31, 31, outline=BLUE, width=2)
+        mark.create_oval(10, 10, 24, 24, fill=BLUE_PALE, outline=BLUE, width=1)
+        mark.create_oval(15, 15, 19, 19, fill=BLUE, outline=BLUE)
+        brand_text = tk.Frame(brand, bg=SIDEBAR)
+        brand_text.pack(side="left")
+        self._label(brand_text, "JARVIS", 15, TEXT, "bold", bg=SIDEBAR).pack(anchor="w")
+        self._label(brand_text, "PERSONAL AI", 7, MUTED, "bold", bg=SIDEBAR).pack(anchor="w", pady=(1, 0))
+
+        self._label(
+            self.sidebar, "WORKSPACE", 8, "#91a3b4", "bold", bg=SIDEBAR
+        ).pack(anchor="w", padx=19, pady=(0, 8))
+
+        nav_items = (
+            ("Chat", "◉"), ("Memory", "◇"), ("Tasks", "▤"),
+            ("Providers", "⌘"), ("Settings", "⚙")
+        )
+        for name, glyph in nav_items:
+            btn = tk.Button(
+                self.sidebar, text=f"  {glyph}    {name}", anchor="w",
+                command=lambda n=name: self.show_page(n),
+                bg=SIDEBAR, fg=MUTED, activebackground=BLUE_PALE,
+                activeforeground=BLUE_DARK, relief="flat", bd=0,
+                padx=13, pady=10, font=(FONT, 9, "bold" if name == "Chat" else "normal"),
+                cursor="hand2", highlightthickness=0
+            )
+            btn.pack(fill="x", padx=9, pady=2)
             self.nav[name] = btn
-        spacer = tk.Frame(self.sidebar, bg="#081827")
+
+        spacer = tk.Frame(self.sidebar, bg=SIDEBAR)
         spacer.pack(fill="both", expand=True)
-        status = tk.Frame(self.sidebar, bg="#0b2031", highlightbackground=LINE, highlightthickness=1)
-        status.pack(fill="x", padx=12, pady=14)
-        self._label(status, "SYSTEM STATUS", 8, MUTED, "bold", bg="#0b2031").pack(anchor="w", padx=12, pady=(11, 4))
-        self.status_dot = self._label(status, "●  READY", 9, GREEN, "bold", bg="#0b2031")
-        self.status_dot.pack(anchor="w", padx=12, pady=(0, 10))
-        self._label(self.sidebar, "JARVIS DESKTOP  ·  1.2", 8, "#54718a", bg="#081827").pack(anchor="w", padx=18, pady=(0, 16))
+
+        status_card = tk.Frame(
+            self.sidebar, bg=SURFACE, highlightbackground=LINE,
+            highlightthickness=1
+        )
+        status_card.pack(fill="x", padx=12, pady=(10, 12))
+        self._label(status_card, "ASSISTANT STATUS", 7, MUTED, "bold").pack(
+            anchor="w", padx=11, pady=(10, 4)
+        )
+        self.status_dot = self._label(
+            status_card, "●  READY", 9, GREEN, "bold"
+        )
+        self.status_dot.pack(anchor="w", padx=11, pady=(0, 10))
+        self._label(
+            self.sidebar, "DESKTOP EDITION  ·  1.2", 7, "#9aabba",
+            bg=SIDEBAR
+        ).pack(anchor="w", padx=17, pady=(0, 15))
 
         self.main = tk.Frame(shell, bg=BG)
         self.main.pack(side="left", fill="both", expand=True)
-        self.topbar = tk.Frame(self.main, bg=BG, height=72)
-        self.topbar.pack(fill="x", padx=28, pady=(15, 5))
-        self.topbar.pack_propagate(False)
-        self.page_title = self._label(self.topbar, "Chat", 18, TEXT, "bold", bg=BG)
-        self.page_title.pack(side="left", anchor="center")
-        self.top_hint = self._label(self.topbar, "Your personal AI workspace", 9, MUTED, bg=BG)
-        self.top_hint.pack(side="left", padx=15, anchor="center")
-        self.provider_badge = self._label(self.topbar, "●  CONNECTING", 8, BLUE, "bold", bg=BG)
-        self.provider_badge.pack(side="right", anchor="center")
-        self.content = tk.Frame(self.main, bg=BG)
-        self.content.pack(fill="both", expand=True, padx=26, pady=(4, 24))
 
-    def _card(self, parent, padding=16):
-        frame = tk.Frame(parent, bg=PANEL, highlightbackground=LINE, highlightthickness=1)
-        inner = tk.Frame(frame, bg=PANEL)
-        inner.pack(fill="both", expand=True, padx=padding, pady=padding)
-        return frame, inner
+        self.topbar = tk.Frame(
+            self.main, bg=SURFACE, height=62,
+            highlightbackground=LINE, highlightthickness=1
+        )
+        self.topbar.pack(fill="x")
+        self.topbar.pack_propagate(False)
+        top_inner = tk.Frame(self.topbar, bg=SURFACE)
+        top_inner.pack(fill="both", expand=True, padx=25)
+        self.page_title = self._label(
+            top_inner, "Chat", 14, TEXT, "bold", bg=SURFACE
+        )
+        self.page_title.pack(side="left", anchor="center")
+        self.top_hint = self._label(
+            top_inner, "Your personal AI workspace", 9, MUTED, bg=SURFACE
+        )
+        self.top_hint.pack(side="left", padx=14, anchor="center")
+        self.provider_badge = self._label(
+            top_inner, "●  CHECKING", 8, BLUE_DARK, "bold", bg=SURFACE
+        )
+        self.provider_badge.pack(side="right", anchor="center")
+
+        self.content = tk.Frame(self.main, bg=BG)
+        self.content.pack(fill="both", expand=True, padx=24, pady=20)
 
     def show_page(self, name):
         self.page = name
         for key, btn in self.nav.items():
-            btn.configure(bg="#12314a" if key == name else "#081827",
-                          fg=TEXT if key == name else MUTED)
+            active = key == name
+            btn.configure(
+                bg=BLUE_PALE if active else SIDEBAR,
+                fg=BLUE_DARK if active else MUTED,
+                font=(FONT, 9, "bold" if active else "normal")
+            )
         self.page_title.configure(text=name)
         self.top_hint.configure(text={
-            "Chat": "Talk, think and get things done",
-            "Memory": "Your private, local knowledge store",
-            "Tasks": "Keep track of what needs doing",
+            "Chat": "Talk, plan and get things done",
+            "Memory": "Your private knowledge store",
+            "Tasks": "Your personal task list",
             "Providers": "AI connections and availability",
             "Settings": "Application preferences and data",
         }.get(name, "JARVIS desktop workspace"))
@@ -134,49 +215,141 @@ class JarvisApp:
         self.page_frame.pack(fill="both", expand=True)
         getattr(self, "_page_" + name.lower())()
 
+    def _orb(self, parent, size=76):
+        canvas = tk.Canvas(
+            parent, width=size, height=size, bg=SURFACE,
+            highlightthickness=0
+        )
+        canvas.pack()
+        canvas._orb_size = size
+        canvas._orb_items = (
+            canvas.create_oval(5, 5, size-5, size-5, outline="#c5e8fb", width=2),
+            canvas.create_oval(12, 12, size-12, size-12, outline="#8bcdf2", width=2),
+            canvas.create_oval(size*.34, size*.34, size*.66, size*.66,
+                               fill=BLUE_PALE, outline=BLUE, width=2),
+            canvas.create_oval(size*.46, size*.46, size*.54, size*.54,
+                               fill=BLUE, outline=BLUE)
+        )
+        return canvas
+
     def _page_chat(self):
-        head = tk.Frame(self.page_frame, bg=BG)
-        head.pack(fill="x", pady=(0, 13))
-        self._label(head, "Good to see you.", 15, TEXT, "bold", bg=BG).pack(anchor="w")
-        self._label(head, "I'm ready. What would you like to work on?", 9, MUTED, bg=BG).pack(anchor="w", pady=(3, 0))
+        hero = tk.Frame(self.page_frame, bg=BG)
+        hero.pack(fill="x", pady=(0, 14))
+        orb_wrap = tk.Frame(hero, bg=BG)
+        orb_wrap.pack(side="left", padx=(0, 13))
+        self.orb_canvas = self._orb(orb_wrap, 68)
+        copy = tk.Frame(hero, bg=BG)
+        copy.pack(side="left", fill="y", expand=True)
+        self._label(copy, "Good to see you.", 16, TEXT, "bold", bg=BG).pack(
+            anchor="w", pady=(7, 2)
+        )
+        self._label(
+            copy, "I'm ready when you are. What would you like to work on?",
+            9, MUTED, bg=BG
+        ).pack(anchor="w")
+        self._label(
+            hero, "PRIVATE  ·  LOCAL MEMORY", 7, MUTED, "bold", bg=BG
+        ).pack(side="right", anchor="center", padx=4)
+
         card, inner = self._card(self.page_frame, 12)
         card.pack(fill="both", expand=True)
-        self.chat_log = tk.Text(inner, bg=PANEL, fg=TEXT, insertbackground=TEXT,
-            relief="flat", wrap="word", font=(FONT, 10), padx=10, pady=8,
-            spacing1=5, spacing3=9, state="disabled", borderwidth=0)
-        self.chat_log.pack(fill="both", expand=True)
-        self.chat_log.tag_configure("you", foreground=BLUE, font=(FONT, 9, "bold"))
-        self.chat_log.tag_configure("jarvis", foreground=GREEN, font=(FONT, 9, "bold"))
-        self.chat_log.tag_configure("body", foreground=TEXT, lmargin1=10, lmargin2=10)
-        self.chat_log.tag_configure("muted", foreground=MUTED, font=(FONT, 9))
+        chat_area = tk.Frame(inner, bg=SURFACE)
+        chat_area.pack(fill="both", expand=True)
+        self.chat_canvas = tk.Canvas(
+            chat_area, bg=SURFACE, highlightthickness=0, bd=0
+        )
+        scroll = ttk.Scrollbar(
+            chat_area, orient="vertical", command=self.chat_canvas.yview
+        )
+        self.chat_canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.chat_canvas.pack(side="left", fill="both", expand=True)
+        self.chat_inner = tk.Frame(self.chat_canvas, bg=SURFACE)
+        self.chat_window = self.chat_canvas.create_window(
+            (0, 0), window=self.chat_inner, anchor="nw"
+        )
+        self.chat_inner.bind(
+            "<Configure>",
+            lambda _e: self.chat_canvas.configure(
+                scrollregion=self.chat_canvas.bbox("all")
+            )
+        )
+        self.chat_canvas.bind(
+            "<Configure>",
+            lambda e: self.chat_canvas.itemconfigure(
+                self.chat_window, width=e.width
+            )
+        )
         self._load_chat_history()
-        composer = tk.Frame(inner, bg=PANEL2, highlightbackground=LINE, highlightthickness=1)
-        composer.pack(fill="x", pady=(10, 0))
-        self.chat_entry = tk.Text(composer, height=3, bg=PANEL2, fg=TEXT,
-            insertbackground=TEXT, relief="flat", wrap="word", font=(FONT, 10),
-            padx=12, pady=10, undo=True)
-        self.chat_entry.pack(side="left", fill="both", expand=True)
+
+        composer = tk.Frame(
+            inner, bg=SURFACE_ALT, highlightbackground=LINE,
+            highlightthickness=1
+        )
+        composer.pack(fill="x", pady=(12, 0))
+        self.chat_entry = tk.Text(
+            composer, height=2, bg=SURFACE_ALT, fg=TEXT,
+            insertbackground=TEXT, relief="flat", wrap="word",
+            font=(FONT, 10), padx=12, pady=9, undo=True,
+            borderwidth=0, highlightthickness=0
+        )
+        self.chat_entry.pack(side="left", fill="both", expand=True, padx=(3, 0), pady=3)
+        self.chat_entry.insert("1.0", "")
         self.chat_entry.bind("<Control-Return>", self._send_chat)
-        self._button(composer, "Send  ➤", self._send_chat, True).pack(side="right", padx=9, pady=9)
-        self._label(inner, "Enter a message  ·  Ctrl + Enter to send  ·  Your conversations are stored locally",
-                    8, MUTED, bg=PANEL).pack(anchor="w", pady=(8, 0))
+        self._button(
+            composer, "Send  ↗", self._send_chat, True, compact=True
+        ).pack(side="right", padx=8, pady=7)
+        self._label(
+            inner, "Ctrl + Enter to send     ·     Conversations stay on this device",
+            7, MUTED, bg=SURFACE
+        ).pack(anchor="w", pady=(8, 0))
 
     def _load_chat_history(self):
         rows = self.runtime.store.query(
-            "SELECT role,content FROM messages ORDER BY id ASC LIMIT 100", fetch=True)
-        self.chat_log.configure(state="normal")
+            "SELECT role,content FROM messages ORDER BY id ASC LIMIT 100",
+            fetch=True
+        )
         for role, content in rows:
-            self._append_message("you" if role == "user" else "jarvis", content, persist=False)
-        self.chat_log.configure(state="disabled")
-        self.chat_log.see("end")
+            self._append_message(
+                "you" if role == "user" else "jarvis", content, scroll=False
+            )
+        self.chat_canvas.after_idle(
+            lambda: self.chat_canvas.yview_moveto(1.0)
+        )
 
-    def _append_message(self, role, content, persist=False):
-        self.chat_log.configure(state="normal")
-        label = "YOU" if role == "you" else "JARVIS"
-        self.chat_log.insert("end", label + "\n", role)
-        self.chat_log.insert("end", str(content).strip() + "\n\n", "body")
-        self.chat_log.configure(state="disabled")
-        self.chat_log.see("end")
+    def _append_message(self, role, content, scroll=True):
+        if not hasattr(self, "chat_inner") or not self.chat_inner.winfo_exists():
+            return
+        outer = tk.Frame(self.chat_inner, bg=SURFACE)
+        outer.pack(fill="x", pady=(3, 8), padx=(4, 4))
+        is_user = role == "you"
+        bubble_bg = BLUE_PALE if is_user else SURFACE_ALT
+        bubble = tk.Frame(
+            outer, bg=bubble_bg, highlightbackground=LINE,
+            highlightthickness=1
+        )
+        bubble.pack(
+            anchor="e" if is_user else "w",
+            padx=(70, 0) if is_user else (0, 70)
+        )
+        label_row = tk.Frame(bubble, bg=bubble_bg)
+        label_row.pack(fill="x", padx=11, pady=(8, 2))
+        self._label(
+            label_row, "YOU" if is_user else "JARVIS", 7,
+            BLUE_DARK if is_user else GREEN, "bold", bg=bubble_bg
+        ).pack(side="left")
+        body = tk.Label(
+            bubble, text=str(content).strip(), bg=bubble_bg, fg=TEXT,
+            font=(FONT, 9), justify="left", anchor="w",
+            wraplength=max(320, self.chat_canvas.winfo_width() - 210),
+            padx=11, pady=(2, 10)
+        )
+        body.pack(anchor="w", fill="x")
+        self.chat_bubbles.append(outer)
+        if scroll:
+            self.chat_canvas.after_idle(
+                lambda: self.chat_canvas.yview_moveto(1.0)
+            )
 
     def _send_chat(self, event=None):
         if self.busy:
@@ -188,172 +361,280 @@ class JarvisApp:
         self._append_message("you", prompt)
         self.busy = True
         self.status_dot.configure(text="●  THINKING", fg=BLUE)
-        self._append_message("jarvis", "Thinking…")
+        self.provider_badge.configure(text="●  WORKING", fg=BLUE_DARK)
+
         def worker():
             try:
                 answer = self.runtime.brain.ask(prompt)
             except Exception as exc:
                 answer = "I ran into a problem: " + str(exc)
             self.events.put(("answer", answer))
+
         threading.Thread(target=worker, daemon=True).start()
         return "break"
 
     def _page_memory(self):
-        top = tk.Frame(self.page_frame, bg=BG)
-        top.pack(fill="x", pady=(0, 14))
-        self._label(top, "Long-term memory", 14, TEXT, "bold", bg=BG).pack(anchor="w")
-        self._label(top, "Notes you save stay on this device in your JARVIS database.", 9, MUTED, bg=BG).pack(anchor="w", pady=(3, 0))
-        card, inner = self._card(self.page_frame)
+        self._page_intro(
+            "Long-term memory",
+            "Save useful notes and let JARVIS refer to them in future conversations."
+        )
+        card, inner = self._card(self.page_frame, 14)
         card.pack(fill="both", expand=True)
-        actions = tk.Frame(inner, bg=PANEL)
+        actions = tk.Frame(inner, bg=SURFACE)
         actions.pack(fill="x", pady=(0, 12))
-        self._button(actions, "+  Add memory", self._add_memory, True).pack(side="left")
-        self._button(actions, "Delete selected", self._delete_memory).pack(side="left", padx=8)
-        self.memory_tree = ttk.Treeview(inner, columns=("id", "note", "date"), show="headings")
-        self.memory_tree.heading("id", text="ID")
-        self.memory_tree.heading("note", text="MEMORY")
-        self.memory_tree.heading("date", text="SAVED")
-        self.memory_tree.column("id", width=55, stretch=False)
-        self.memory_tree.column("note", width=550)
-        self.memory_tree.column("date", width=145, stretch=False)
+        self._button(actions, "+  Add memory", self._add_memory, True, compact=True).pack(side="left")
+        self._button(actions, "Delete selected", self._delete_memory, compact=True).pack(side="left", padx=8)
+        self.memory_tree = ttk.Treeview(
+            inner, columns=("id", "note", "date"), show="headings"
+        )
+        for col, title in (("id", "ID"), ("note", "MEMORY"), ("date", "SAVED")):
+            self.memory_tree.heading(col, text=title)
+        self.memory_tree.column("id", width=55, stretch=False, anchor="center")
+        self.memory_tree.column("note", width=520)
+        self.memory_tree.column("date", width=135, stretch=False)
         self.memory_tree.pack(fill="both", expand=True)
         self._refresh_memories()
 
     def _refresh_memories(self):
-        if not hasattr(self, "memory_tree") or not self.memory_tree.winfo_exists(): return
-        for item in self.memory_tree.get_children(): self.memory_tree.delete(item)
-        rows = self.runtime.store.query("SELECT id,content,at FROM memories ORDER BY id DESC", fetch=True)
+        if not hasattr(self, "memory_tree") or not self.memory_tree.winfo_exists():
+            return
+        for item in self.memory_tree.get_children():
+            self.memory_tree.delete(item)
+        rows = self.runtime.store.query(
+            "SELECT id,content,at FROM memories ORDER BY id DESC", fetch=True
+        )
         for mid, note, stamp in rows:
-            self.memory_tree.insert("", "end", iid=str(mid), values=(mid, note, time.strftime("%d %b %Y", time.localtime(stamp))))
+            self.memory_tree.insert(
+                "", "end", iid=str(mid),
+                values=(mid, note, time.strftime("%d %b %Y", time.localtime(stamp)))
+            )
 
     def _add_memory(self):
-        note = simpledialog.askstring("Add memory", "What should JARVIS remember?", parent=self.root)
+        note = simpledialog.askstring(
+            "Add memory", "What should JARVIS remember?", parent=self.root
+        )
         if note and note.strip():
             try:
-                self.runtime.store.query("INSERT INTO memories(content,at) VALUES(?,?)", (note.strip()[:1000], time.time()))
+                self.runtime.store.query(
+                    "INSERT INTO memories(content,at) VALUES(?,?)",
+                    (note.strip()[:1000], time.time())
+                )
             except Exception as exc:
                 messagebox.showerror("Memory", str(exc))
             self._refresh_memories()
 
     def _delete_memory(self):
         selected = self.memory_tree.selection()
-        if not selected: return
-        if not messagebox.askyesno("Delete memory", "Delete the selected memory item?"): return
+        if not selected:
+            return
+        if not messagebox.askyesno(
+            "Delete memory", "Delete the selected memory item?"
+        ):
+            return
         for item in selected:
-            self.runtime.store.query("DELETE FROM memories WHERE id=?", (int(item),))
+            self.runtime.store.query(
+                "DELETE FROM memories WHERE id=?", (int(item),)
+            )
         self._refresh_memories()
 
     def _page_tasks(self):
-        self._label(self.page_frame, "Your task list", 14, TEXT, "bold", bg=BG).pack(anchor="w")
-        self._label(self.page_frame, "A simple local checklist for things you want to get done.", 9, MUTED, bg=BG).pack(anchor="w", pady=(3, 14))
-        card, inner = self._card(self.page_frame)
+        self._page_intro(
+            "Your tasks",
+            "A focused place to capture what needs to get done."
+        )
+        card, inner = self._card(self.page_frame, 14)
         card.pack(fill="both", expand=True)
-        actions = tk.Frame(inner, bg=PANEL)
+        actions = tk.Frame(inner, bg=SURFACE)
         actions.pack(fill="x", pady=(0, 12))
-        self._button(actions, "+  New task", self._add_task, True).pack(side="left")
-        self._button(actions, "Mark complete", self._complete_task).pack(side="left", padx=8)
-        self._button(actions, "Delete", self._delete_task).pack(side="left")
-        self.task_tree = ttk.Treeview(inner, columns=("id", "state", "task"), show="headings")
-        for col, title in (("id", "ID"), ("state", "STATUS"), ("task", "TASK")):
-            self.task_tree.heading(col, text=title)
-        self.task_tree.column("id", width=55, stretch=False)
-        self.task_tree.column("state", width=110, stretch=False)
+        self._button(actions, "+  New task", self._add_task, True, compact=True).pack(side="left")
+        self._button(actions, "Toggle complete", self._complete_task, compact=True).pack(side="left", padx=8)
+        self._button(actions, "Delete", self._delete_task, compact=True).pack(side="left")
+        self.task_tree = ttk.Treeview(
+            inner, columns=("state", "task"), show="headings"
+        )
+        self.task_tree.heading("state", text="STATUS")
+        self.task_tree.heading("task", text="TASK")
+        self.task_tree.column("state", width=120, stretch=False, anchor="center")
         self.task_tree.column("task", width=600)
         self.task_tree.pack(fill="both", expand=True)
         self._refresh_tasks()
 
     def _refresh_tasks(self):
-        if not hasattr(self, "task_tree") or not self.task_tree.winfo_exists(): return
-        for item in self.task_tree.get_children(): self.task_tree.delete(item)
-        rows = self.runtime.store.query("SELECT id,title,done FROM tasks ORDER BY done ASC,id DESC", fetch=True)
+        if not hasattr(self, "task_tree") or not self.task_tree.winfo_exists():
+            return
+        for item in self.task_tree.get_children():
+            self.task_tree.delete(item)
+        rows = self.runtime.store.query(
+            "SELECT id,title,done FROM tasks ORDER BY done ASC,id DESC",
+            fetch=True
+        )
         for tid, title, done in rows:
-            self.task_tree.insert("", "end", iid=str(tid), values=(tid, "Complete" if done else "Open", title))
+            self.task_tree.insert(
+                "", "end", iid=str(tid),
+                values=("✓  Complete" if done else "○  Open", title)
+            )
 
     def _add_task(self):
-        title = simpledialog.askstring("New task", "What needs to be done?", parent=self.root)
+        title = simpledialog.askstring(
+            "New task", "What needs to be done?", parent=self.root
+        )
         if title and title.strip():
-            self.runtime.store.query("INSERT INTO tasks(title,done,at) VALUES(?,0,?)", (title.strip()[:300], time.time()))
+            self.runtime.store.query(
+                "INSERT INTO tasks(title,done,at) VALUES(?,0,?)",
+                (title.strip()[:300], time.time())
+            )
             self._refresh_tasks()
 
     def _complete_task(self):
-        selected = self.task_tree.selection()
-        for item in selected:
-            self.runtime.store.query("UPDATE tasks SET done=1-done WHERE id=?", (int(item),))
+        for item in self.task_tree.selection():
+            self.runtime.store.query(
+                "UPDATE tasks SET done=1-done WHERE id=?", (int(item),)
+            )
         self._refresh_tasks()
 
     def _delete_task(self):
         selected = self.task_tree.selection()
-        if not selected: return
+        if not selected:
+            return
+        if not messagebox.askyesno("Delete tasks", "Delete the selected task(s)?"):
+            return
         for item in selected:
-            self.runtime.store.query("DELETE FROM tasks WHERE id=?", (int(item),))
+            self.runtime.store.query(
+                "DELETE FROM tasks WHERE id=?", (int(item),)
+            )
         self._refresh_tasks()
 
     def _page_providers(self):
-        self._label(self.page_frame, "AI provider connections", 14, TEXT, "bold", bg=BG).pack(anchor="w")
-        self._label(self.page_frame, "JARVIS uses connected providers in priority order and falls back when one is unavailable.", 9, MUTED, bg=BG).pack(anchor="w", pady=(3, 14))
+        self._page_intro(
+            "AI provider connections",
+            "JARVIS can route requests across configured providers and fall back when one is unavailable."
+        )
         pool = getattr(self.runtime.brain, "pool", None)
         providers = getattr(pool, "providers", []) if pool else []
-        card, inner = self._card(self.page_frame)
+        card, inner = self._card(self.page_frame, 14)
         card.pack(fill="x")
+        self._label(inner, "CONNECTED PROVIDERS", 8, MUTED, "bold").pack(anchor="w", pady=(0, 9))
         if providers:
             for provider in providers:
-                row = tk.Frame(inner, bg=PANEL2)
-                row.pack(fill="x", pady=4)
-                self._label(row, "●", 10, GREEN, "bold", bg=PANEL2).pack(side="left", padx=12, pady=10)
-                self._label(row, provider.name, 10, TEXT, "bold", bg=PANEL2).pack(side="left", pady=10)
-                self._label(row, getattr(provider, "model", "Connected"), 8, MUTED, bg=PANEL2).pack(side="right", padx=12, pady=10)
+                row = tk.Frame(inner, bg=SURFACE_ALT, highlightbackground=LINE, highlightthickness=1)
+                row.pack(fill="x", pady=3)
+                self._label(row, "●", 10, GREEN, "bold", bg=SURFACE_ALT).pack(side="left", padx=12, pady=10)
+                self._label(row, provider.name, 9, TEXT, "bold", bg=SURFACE_ALT).pack(side="left", pady=10)
+                self._label(
+                    row, getattr(provider, "model", "Available"), 8,
+                    MUTED, bg=SURFACE_ALT
+                ).pack(side="right", padx=12, pady=10)
         else:
-            self._label(inner, "No provider is currently connected.", 10, TEXT, bg=PANEL).pack(anchor="w", pady=7)
-        self._label(self.page_frame, "Connect more providers", 12, TEXT, "bold", bg=BG).pack(anchor="w", pady=(18, 8))
-        details, body = self._card(self.page_frame)
-        details.pack(fill="x")
-        self._label(body, "API-key providers are configured in the private file %APPDATA%\\JARVIS\\.env. Add a key there, then restart JARVIS. Official Gemini, Copilot, Codex and Claude sign-in is handled by the first-run setup wizard. Provider credentials are never shown in this screen.", 9, MUTED, bg=PANEL, justify="left", wraplength=760).pack(anchor="w")
-        self._button(body, "Open private credentials file", self._open_env).pack(anchor="w", pady=(12, 0))
+            self._label(
+                inner, "No AI provider is connected yet.", 9, MUTED
+            ).pack(anchor="w", pady=7)
+
+        details, body = self._card(self.page_frame, 14)
+        details.pack(fill="x", pady=(13, 0))
+        self._label(body, "MANAGE CREDENTIALS", 8, MUTED, "bold").pack(anchor="w")
+        self._label(
+            body,
+            "Provider API keys are kept in your private JARVIS data folder. "
+            "Official Gemini, Copilot, Codex and Claude sign-in is handled by "
+            "the first-run setup wizard. Credentials are never displayed here.",
+            9, MUTED, justify="left", wraplength=760
+        ).pack(anchor="w", pady=(6, 10))
+        self._button(
+            body, "Open private credentials file", self._open_env,
+            compact=True
+        ).pack(anchor="w")
 
     def _open_env(self):
-        path = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))) / "JARVIS" / ".env"
+        path = Path(
+            os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
+        ) / "JARVIS" / ".env"
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             example = Path(__file__).resolve().parent / ".env.example"
-            if example.exists(): path.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
-            else: path.write_text("# Add provider API keys here\n", encoding="utf-8")
-        try: os.startfile(str(path))
-        except Exception as exc: messagebox.showerror("Open credentials", str(exc))
+            if example.exists():
+                path.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
+            else:
+                path.write_text("# Add provider API keys here\n", encoding="utf-8")
+        try:
+            os.startfile(str(path))
+        except Exception as exc:
+            messagebox.showerror("Open credentials", str(exc))
 
     def _page_settings(self):
-        self._label(self.page_frame, "Application settings", 14, TEXT, "bold", bg=BG).pack(anchor="w")
-        self._label(self.page_frame, "Manage local data and application information.", 9, MUTED, bg=BG).pack(anchor="w", pady=(3, 14))
-        card, inner = self._card(self.page_frame)
+        self._page_intro(
+            "Application settings",
+            "Manage your local JARVIS installation and data."
+        )
+        card, inner = self._card(self.page_frame, 14)
         card.pack(fill="x")
         data_path = self.runtime.c.get("data_dir", "")
-        for title, value in (("Application", "JARVIS Native Desktop"), ("Interface", "Tkinter · Native Windows window"),
-                             ("Storage", "SQLite · Local device"), ("Data folder", data_path),
-                             ("Python runtime", os.sys.version.split()[0])):
-            row = tk.Frame(inner, bg=PANEL)
-            row.pack(fill="x", pady=6)
-            self._label(row, title, 9, MUTED, bg=PANEL).pack(side="left")
-            self._label(row, value, 9, TEXT, bg=PANEL).pack(side="right")
-        self._button(inner, "Open data folder", self._open_data_folder).pack(anchor="w", pady=(12, 0))
-        about, about_inner = self._card(self.page_frame)
-        about.pack(fill="x", pady=(14, 0))
-        self._label(about_inner, "Built for focused work", 11, TEXT, "bold", bg=PANEL).pack(anchor="w")
-        self._label(about_inner, "JARVIS runs as a native desktop application. It does not use HTML, a browser dashboard, Electron, a webview, or batch launchers. Conversations, memories and tasks are stored locally.", 9, MUTED, bg=PANEL, justify="left", wraplength=760).pack(anchor="w", pady=(6, 0))
+        rows = (
+            ("Application", "JARVIS Native Desktop"),
+            ("Interface", "Native Windows application"),
+            ("Storage", "SQLite · Local device"),
+            ("Data folder", data_path),
+            ("Python runtime", os.sys.version.split()[0]),
+        )
+        for title, value in rows:
+            row = tk.Frame(inner, bg=SURFACE)
+            row.pack(fill="x", pady=7)
+            self._label(row, title, 9, MUTED, bg=SURFACE).pack(side="left")
+            self._label(
+                row, value, 9, TEXT, bg=SURFACE, anchor="e",
+                wraplength=500
+            ).pack(side="right")
+            tk.Frame(inner, bg=LINE, height=1).pack(fill="x", pady=(2, 1))
+        self._button(
+            inner, "Open data folder", self._open_data_folder,
+            compact=True
+        ).pack(anchor="w", pady=(10, 0))
+
+        about, about_inner = self._card(self.page_frame, 14)
+        about.pack(fill="x", pady=(13, 0))
+        self._label(about_inner, "Designed to stay on your desktop", 10, TEXT, "bold").pack(anchor="w")
+        self._label(
+            about_inner,
+            "JARVIS uses a native desktop interface. It does not rely on a "
+            "browser dashboard, HTML frontend, Electron, webview, or batch "
+            "launcher. Your conversations, memories and tasks are stored locally.",
+            9, MUTED, justify="left", wraplength=760
+        ).pack(anchor="w", pady=(5, 0))
+
+    def _page_intro(self, title, subtitle):
+        intro = tk.Frame(self.page_frame, bg=BG)
+        intro.pack(fill="x", pady=(0, 15))
+        self._label(intro, title, 15, TEXT, "bold", bg=BG).pack(anchor="w")
+        self._label(intro, subtitle, 9, MUTED, bg=BG).pack(anchor="w", pady=(4, 0))
 
     def _open_data_folder(self):
-        path = Path(self.runtime.c.get("data_dir", str(Path.home() / ".jarvis")))
+        path = Path(
+            self.runtime.c.get("data_dir", str(Path.home() / ".jarvis"))
+        )
         path.mkdir(parents=True, exist_ok=True)
-        try: os.startfile(str(path))
-        except Exception as exc: messagebox.showerror("Open folder", str(exc))
+        try:
+            os.startfile(str(path))
+        except Exception as exc:
+            messagebox.showerror("Open folder", str(exc))
 
     def _animate_orb(self):
-        self.animation_phase += 0.06
-        # Small animated signal at the top-right; native canvas, not a webview.
-        if hasattr(self, "provider_badge") and self.provider_badge.winfo_exists():
+        self.animation_phase += 0.055
+        if hasattr(self, "orb_canvas") and self.orb_canvas.winfo_exists():
+            canvas = self.orb_canvas
+            size = canvas._orb_size
+            pulse = 1.0 + 0.035 * math.sin(self.animation_phase)
+            r = size * 0.5 * pulse
+            canvas.coords(canvas._orb_items[0], size/2-r+5, size/2-r+5,
+                          size/2+r-5, size/2+r-5)
+            inner_r = size * (0.29 + 0.012 * math.sin(self.animation_phase * 1.4))
+            canvas.coords(canvas._orb_items[1], size/2-inner_r, size/2-inner_r,
+                          size/2+inner_r, size/2+inner_r)
             pool = getattr(self.runtime.brain, "pool", None)
             count = len(getattr(pool, "providers", [])) if pool else 0
-            self.provider_badge.configure(text=f"●  {count} PROVIDER{'S' if count != 1 else ''}",
-                                          fg=GREEN if count else MUTED)
-        self.root.after(1400, self._animate_orb)
+            self.provider_badge.configure(
+                text=f"●  {count} PROVIDER{'S' if count != 1 else ''}",
+                fg=GREEN if count else MUTED
+            )
+        self.root.after(70, self._animate_orb)
 
     def _pump(self):
         try:
@@ -362,29 +643,17 @@ class JarvisApp:
                 if kind == "answer":
                     self.busy = False
                     self.status_dot.configure(text="●  READY", fg=GREEN)
-                    if self.page == "Chat" and hasattr(self, "chat_log") and self.chat_log.winfo_exists():
-                        self.chat_log.configure(state="normal")
-                        # Replace the temporary Thinking line with the actual response.
-                        content = self.chat_log.get("1.0", "end")
-                        marker = "JARVIS\nThinking…\n\n"
-                        pos = content.rfind(marker)
-                        if pos >= 0:
-                            start = f"1.0+{pos}c"
-                            end = f"1.0+{pos+len(marker)}c"
-                            self.chat_log.delete(start, end)
-                        self.chat_log.configure(state="disabled")
-                        self._append_message("jarvis", payload)
-                    elif self.page == "Memory":
-                        self._refresh_memories()
-                    elif self.page == "Tasks":
-                        self._refresh_tasks()
+                    self._append_message("jarvis", payload)
         except queue.Empty:
             pass
-        self.root.after(90, self._pump)
+        if self.root.winfo_exists():
+            self.root.after(90, self._pump)
 
     def close(self):
-        try: self.runtime.store.close()
-        finally: self.root.destroy()
+        try:
+            self.runtime.store.close()
+        finally:
+            self.root.destroy()
 
 
 def main():
