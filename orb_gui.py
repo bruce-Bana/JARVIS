@@ -395,10 +395,11 @@ class JarvisApp:
         self.busy = True
         self.status_dot.configure(text="●  THINKING", fg=BLUE)
         self.provider_badge.configure(text="●  WORKING", fg=BLUE_DARK)
+        use_multi_agent = self.multi_agent_var.get()
 
         def worker():
             try:
-                if self.multi_agent_var.get() and self.orchestrator:
+                if use_multi_agent and self.orchestrator:
                     answer = self.orchestrator.run(prompt)["final"]
                 else:
                     excerpts = self.knowledge.context(prompt)
