@@ -4,7 +4,7 @@ The Windows x64 installer is built by GitHub Actions on a Windows runner.
 
 ## First-run automation
 After installation, JARVIS opens its first-run setup wizard. The wizard:
-1. Fetches the current official Node.js LTS Windows x64 archive from nodejs.org.
+1. Fetches the current official Node.js 22 Windows x64 archive from nodejs.org (compatible with the Copilot CLI requirement).
 2. Verifies the downloaded archive against the official SHA-256 manifest before extraction.
 3. Installs Node.js privately under `%APPDATA%\JARVIS\runtime\node`; it does not require a machine-wide runtime install.
 4. Installs the official Gemini CLI, GitHub Copilot CLI, OpenAI Codex CLI and Anthropic Claude Code into the user's JARVIS profile.
