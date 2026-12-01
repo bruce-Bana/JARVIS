@@ -32,8 +32,6 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "..\dist\JARVIS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\.env.example"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\config.example.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\JARVIS Orb"; Filename: "{app}\orb_gui.exe"; WorkingDir: "{app}"
