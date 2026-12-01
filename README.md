@@ -13,13 +13,13 @@ A local-first personal desktop assistant with a floating animated orb, SQLite me
 - Existing browser HUD, local-only server, SQLite memory and tasks remain available.
 
 ## Run on Windows
-1. Install Python 3.10+.
-2. Copy `.env.example` to `.env` and add any API keys you own.
-3. Run `start-orb.bat` for the transparent floating orb.
-4. Run `start-jarvis.bat` for the browser dashboard, or `start-cli.bat` for terminal mode.
-5. Optional local mode: install Ollama and pull `qwen2.5:3b`.
+For the packaged Windows installer, download `JARVIS-Setup-x64.exe` from the latest GitHub Actions artifact or Release. The installer launches the first-run setup wizard automatically.
 
-No third-party Python packages are required. The orb uses Tkinter, which is included with standard Windows Python installations.
+The wizard downloads the latest official Node.js LTS Windows archive, verifies its SHA-256 checksum, installs a private copy under your user profile, installs all four official provider CLIs, writes the provider configuration, and opens the vendor sign-in flows. It does not require Python, winget, or administrator access. You approve each account login in the provider's own browser/terminal window.
+
+API-key providers are also detected from `%APPDATA%\JARVIS\.env`; they are added to the same fallback pool automatically. Optional local Ollama is detected when already running.
+
+For source/developer mode, install Python 3.10+ and run `start-orb.bat`, `start-jarvis.bat`, or `start-cli.bat` as appropriate.
 
 ## Provider aggregation
 JARVIS uses a FreeLLMAPI-style aggregator pattern: one router, multiple provider endpoints, ordered fallback and short cooldowns for failed endpoints. Each provider's own API key and model ID are used. It does not bypass rate limits, scrape provider sessions or reuse another app's private credentials. Free-tier availability, quotas, model IDs and pricing can change; check the official provider dashboard.
