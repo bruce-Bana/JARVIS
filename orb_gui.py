@@ -12,6 +12,10 @@ from tkinter import messagebox, simpledialog, ttk
 from pathlib import Path
 
 import jarvis_multi
+from autonomy import AgentOrchestrator, WorkflowScheduler
+from knowledge import KnowledgeBase
+from skills import SkillRegistry
+from permissions import PermissionGate, ComputerController
 
 # Calm, high-contrast light-blue workspace palette.
 BG = "#edf4fa"
@@ -131,7 +135,7 @@ class JarvisApp:
 
         nav_items = (
             ("Chat", "◉"), ("Memory", "◇"), ("Tasks", "▤"),
-            ("Providers", "⌘"), ("Settings", "⚙")
+            ("Providers", "⌘"), ("Advanced", "✧"), ("Settings", "⚙")
         )
         for name, glyph in nav_items:
             btn = tk.Button(
@@ -207,6 +211,7 @@ class JarvisApp:
             "Memory": "Your private knowledge store",
             "Tasks": "Your personal task list",
             "Providers": "AI connections and availability",
+            "Advanced": "Automation, knowledge, skills and integrations",
             "Settings": "Application preferences and data",
         }.get(name, "JARVIS desktop workspace"))
         for child in self.content.winfo_children():
@@ -599,6 +604,24 @@ class JarvisApp:
             "launcher. Your conversations, memories and tasks are stored locally.",
             9, MUTED, justify="left", wraplength=760
         ).pack(anchor="w", pady=(5, 0))
+
+
+    def _page_advanced(self):
+        self._page_intro("Advanced capabilities", "JARVIS includes local knowledge retrieval, multi-agent planning, recurring workflows, declarative skills and permission-gated computer actions.")
+        modules = (
+            ("Multi-agent orchestration", "Planner, researcher, critic and writer roles run through your configured provider pool."),
+            ("Document intelligence", "Import TXT, Markdown, RST, CSV and LOG files into a local searchable knowledge base."),
+            ("Autonomous workflows", "SQLite-backed recurring prompts with pause, resume and delete controls."),
+            ("Skills library", "Create reusable prompt skills. Skill installation does not execute arbitrary code."),
+            ("Browser and desktop control", "Browser navigation and optional desktop actions require explicit approval."),
+            ("Telegram and WhatsApp", "Official API adapters are available; add your own bot or Cloud API credentials.")
+        )
+        for title, detail in modules:
+            card, inner = self._card(self.page_frame, 12)
+            card.pack(fill="x", pady=4)
+            self._label(inner, title, 10, TEXT, "bold").pack(anchor="w")
+            self._label(inner, detail, 8, MUTED, wraplength=740, justify="left").pack(anchor="w", pady=(4,0))
+        self._label(self.page_frame, "These are runtime foundations. Dedicated guided screens, inbound webhooks and unattended messaging remain future work.", 8, MUTED, wraplength=760, justify="left", bg=BG).pack(anchor="w", pady=12)
 
     def _page_intro(self, title, subtitle):
         intro = tk.Frame(self.page_frame, bg=BG)
