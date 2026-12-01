@@ -5,6 +5,7 @@ from jarvis import Store
 from knowledge import KnowledgeBase
 from skills import SkillRegistry
 from permissions import ComputerController, PermissionGate, PermissionDenied
+from autonomy import AgentOrchestrator, WorkflowScheduler
 
 class AdvancedFeatureTests(unittest.TestCase):
     def setUp(self):
@@ -27,4 +28,19 @@ class AdvancedFeatureTests(unittest.TestCase):
     def test_unsafe_skill_name_rejected(self):
         reg=SkillRegistry(Path(self.tmp.name)/"skills")
         with self.assertRaises(ValueError): reg.install({"name":"../evil","prompt":"run"})
+    def test_workflow_scheduler_persists_and_runs_due_jobs(self):
+        calls=[]
+        scheduler=WorkflowScheduler(self.store,lambda name,prompt:calls.append((name,prompt)))
+        ident=scheduler.add("Daily check","Summarize tasks",60)
+        self.store.query("UPDATE workflows SET next_run=0 WHERE id=?",(ident,))
+        self.assertEqual(scheduler.run_due(),1)
+        self.assertEqual(calls,[("Daily check","Summarize tasks")])
+    def test_multi_agent_orchestration_returns_writer_pass(self):
+        class FakePool:
+            def ask(self,messages):
+                role=messages[0]["content"].split("specialist in ")[-1].split(".")[0]
+                return ("pass "+role,"test","model")
+        result=AgentOrchestrator(FakePool()).run("Plan a project")
+        self.assertIn("writer",result["agents"])
+        self.assertEqual(result["final"],result["agents"]["writer"]["answer"])
 if __name__=="__main__": unittest.main()
