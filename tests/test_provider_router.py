@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from providers import ChatProvider, ProviderError, ProviderPool
+from providers import CLIProvider, ChatProvider, ProviderError, ProviderPool
 
 
 class ProviderRouterTests(unittest.TestCase):
@@ -34,6 +34,25 @@ class ProviderRouterTests(unittest.TestCase):
             answer, name, model = pool.ask([{"role":"user","content":"hello"}])
         self.assertEqual((answer, name, model), ("fallback reply", "second", "m2"))
         self.assertEqual(calls, ["first", "second"])
+
+
+    def test_official_cli_provider_uses_argv_without_shell(self):
+        provider = CLIProvider("codex_cli", ["codex", "exec"])
+        completed = type("Completed", (), {"returncode": 0, "stdout": "hello from codex", "stderr": ""})()
+        with patch("providers.subprocess.run", return_value=completed) as run:
+            answer = provider.chat([{"role": "user", "content": "hello"}])
+        self.assertEqual(answer, "hello from codex")
+        args, kwargs = run.call_args
+        self.assertEqual(args[0][:2], ["codex", "exec"])
+        self.assertIn("hello", args[0][-1])
+        self.assertFalse(kwargs["shell"])
+
+    def test_cli_provider_can_be_selected_in_config(self):
+        pool = ProviderPool({"providers": [
+            {"name": "gemini_cli", "auth_type": "cli", "enabled": True, "priority": 1}
+        ]})
+        self.assertEqual(len(pool.providers), 1)
+        self.assertIsInstance(pool.providers[0], CLIProvider)
 
     def test_no_key_does_not_add_custom_provider(self):
         with patch.dict(os.environ, {}, clear=True):
