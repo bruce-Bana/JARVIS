@@ -272,7 +272,7 @@ class SetupApp:
         self.events.put(("connected", failures))
 
     def launch(self):
-        exe = Path(sys.executable).resolve().parent / "orb_gui.exe"
+        exe = Path(sys.executable).resolve().parent / "JARVIS.exe"
         if not exe.exists():
             exe = Path(__file__).resolve().parent / "orb_gui.py"
         if exe.suffix == ".py":
