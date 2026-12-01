@@ -32,6 +32,7 @@ jobs:
           Copy-Item dist/orb_gui.exe dist/JARVIS/orb_gui.exe -Force
           Copy-Item dist/jarvis_multi.exe dist/JARVIS/jarvis_multi.exe -Force
           Copy-Item .env.example dist/JARVIS/.env.example -Force
+          Copy-Item config.example.json dist/JARVIS/config.example.json -Force
           Copy-Item README.md dist/JARVIS/README.md -Force
       - name: Compile Inno Setup installer
         uses: Minionguyjpro/Inno-Setup-Action@v1.2.5
