@@ -165,7 +165,7 @@ class JarvisApp:
         )
         self.status_dot.pack(anchor="w", padx=11, pady=(0, 10))
         self._label(
-            self.sidebar, "DESKTOP EDITION  ·  1.2", 7, "#9aabba",
+            self.sidebar, "DESKTOP EDITION  ·  1.4", 7, "#9aabba",
             bg=SIDEBAR
         ).pack(anchor="w", padx=17, pady=(0, 15))
 
