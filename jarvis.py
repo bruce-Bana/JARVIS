@@ -111,14 +111,14 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(404,{"error":"not found"})
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--doctor",action="store_true"); p.add_argument("--no-browser",action="store_true"); a=p.parse_args(); c=config()
+    p=argparse.ArgumentParser(); p.add_argument("--doctor",action="store_true"); p.add_argument("--no-browser",action="store_true"); p.add_argument("--cli",action="store_true"); a=p.parse_args(); c=config()
     if a.doctor:
         print("JARVIS diagnostic"); print("Python",__import__("sys").version.split()[0]); print("Data",c["data_dir"])
         try:
             with urllib.request.urlopen(c["ollama_url"].rstrip("/")+"/api/tags",timeout=2) as r: print("Ollama online:",json.loads(r.read()).get("models",[]))
         except OSError: print("Ollama offline (optional)"); return
         return
-    rt=Runtime(c); cls=type("JARVISHandler",(Handler,),{"runtime":rt}); http=ThreadingHTTPServer(("127.0.0.1",int(c["port"])),cls); url="http://127.0.0.1:"+str(c["port"])+"/"
+    rt=Runtime(c)\n    if a.cli:\n        print("JARVIS CLI · type help or exit")\n        try:\n            while True:\n                prompt=input("You > ").strip()\n                if prompt.lower() in ("exit","quit"): break\n                if prompt: print("JARVIS > "+rt.brain.ask(prompt))\n        except (KeyboardInterrupt,EOFError): print("\\nGoodbye.")\n        finally: rt.store.close()\n        return\n    cls=type("JARVISHandler",(Handler,),{"runtime":rt}); http=ThreadingHTTPServer(("127.0.0.1",int(c["port"])),cls); url="http://127.0.0.1:"+str(c["port"])+"/"
     print("JARVIS online:",url,"| Ctrl+C to stop")
     if not a.no_browser:threading.Timer(.6,lambda:webbrowser.open(url)).start()
     try:http.serve_forever()
