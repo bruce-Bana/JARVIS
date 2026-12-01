@@ -244,14 +244,14 @@ def read_user_config():
         ) from exc
 
 
-def merge_provider_config(node_path, log):
+def merge_provider_config(node_path, log, npm_cli=None):
     """Add/update only JARVIS-managed CLI entries; preserve all other user settings."""
     config, config_path = read_user_config()
     providers = config.setdefault("providers", [])
     if not isinstance(providers, list):
         raise RuntimeError("The providers setting in config.json must be a list.")
 
-    roots = node_modules_roots(node_path)
+    roots = node_modules_roots(node_path, npm_cli)
     for index, (_, key, binary, package, args, _) in enumerate(PROVIDERS):
         entry = package_entrypoint(package, binary, node_path, roots)
         if not entry:
@@ -291,7 +291,7 @@ def detect_components():
         rows.append(("Node.js 22+ runtime", "Missing", "Will use private JARVIS runtime"))
         node_path = None
 
-    roots = node_modules_roots(node_path) if node_path else []
+    roots = node_modules_roots(node_path, runtime[1]) if runtime else []
     for display, _, binary, package, _, _ in PROVIDERS:
         installed = package_entrypoint(package, binary, node_path, roots) if node_path else None
         rows.append((
@@ -354,7 +354,7 @@ def install_missing(log):
             raise RuntimeError(package + " installed, but its CLI entrypoint did not verify.")
         log(display + " installed and verified.")
 
-    merge_provider_config(node_path, log)
+    merge_provider_config(node_path, log, npm_cli)
     log("Setup check complete. Existing installations were reused.")
 
 
