@@ -9,6 +9,10 @@ class ProjectSmokeTests(unittest.TestCase):
         self.assertTrue((root / "jarvis.py").is_file())
         self.assertTrue((root / "orb_gui.py").is_file())
         self.assertTrue((root / "jarvis_multi.py").is_file())
+        app = (root / "orb_gui.py").read_text(encoding="utf-8")
+        for feature in ("def _page_chat", "def _page_memory", "def _page_tasks", "def _page_providers", "def _page_settings"):
+            self.assertIn(feature, app)
+        self.assertIn("class JarvisApp", app)
 
     def test_project_has_no_web_or_batch_frontend(self):
         root = Path(__file__).resolve().parents[1]
