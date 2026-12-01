@@ -1,30 +1,24 @@
 # JARVIS
 
-A local-first **native Windows desktop assistant** with a floating animated orb, SQLite memory and a unified AI provider router. Designed for Windows 10/11 and modest hardware.
+A complete local-first **native Windows desktop assistant** with a full multi-page workspace, AI provider router, SQLite memory and task management. Designed for Windows 10/11 and modest hardware.
 
-## Native application — no web frontend
+## Complete native desktop application
 
-JARVIS uses Python with Tkinter for its desktop interface. The interface is rendered as native Windows desktop controls and a transparent animated orb. There is no HTML, CSS, JavaScript frontend, browser dashboard, Electron or webview. The project also contains no Windows batch (.bat) or command (.cmd) launchers.
-
-## Features
-
-- Floating, borderless animated particle orb with a transparent colour-key background.
-- Click the orb to open the native chat panel; right-click and drag to move it.
-- Native terminal interface and local diagnostic command.
-- SQLite conversation history, persistent memories and tasks.
-- Unified API provider pool with automatic fallback when a provider is down or rate-limited.
-- Presets for OpenAI, Groq, Cerebras, Google Gemini, OpenRouter, Together, DeepSeek, Mistral, Fireworks, SambaNova, NVIDIA NIM, Perplexity and local Ollama.
-- Custom OpenAI-compatible endpoints.
-- Official CLI-backed account sign-in paths for Gemini, GitHub Copilot, OpenAI Codex and Anthropic Claude.
-- Generic OAuth 2.0 Authorization Code + PKCE helper for services that officially support public desktop OAuth.
+JARVIS launches directly into one full desktop window. It includes:
+- **Chat workspace** with persistent conversation history and background AI requests.
+- **Memory manager** to add, review and delete long-term notes stored locally.
+- **Task manager** to create, complete, reopen and delete tasks.
+- **Provider manager** to view connected AI providers and open private credential configuration.
+- **Settings** with local storage information and data-folder access.
+- Native Windows controls using Python Tkinter; no HTML, CSS, JavaScript frontend, browser dashboard, Electron, webview, terminal-first workflow, .bat or .cmd launchers.
 
 ## Install on Windows
 
-Download JARVIS-Setup-x64.exe from the latest GitHub Actions artifact or GitHub Release. The installer launches the first-run native setup wizard.
+Download JARVIS-Setup-x64.exe from the latest successful GitHub Actions artifact or GitHub Release. The installer creates a desktop shortcut to the complete JARVIS application and launches the first-run native setup wizard.
 
-The wizard downloads the official Node.js 22 Windows x64 archive, verifies its SHA-256 checksum, installs a private copy under your user profile, installs the four official provider CLIs, writes provider configuration, and opens the vendor sign-in flows. It does not require Python, winget, or administrator access. You approve each account login in the provider's own sign-in window.
+The wizard downloads the official Node.js 22 Windows x64 archive, verifies its SHA-256 checksum, installs a private copy under your user profile, installs the official provider CLIs, writes provider configuration, and opens vendor sign-in flows. Approve each account login in the provider's own sign-in window.
 
-API-key providers are detected from %APPDATA%\\JARVIS\\.env and added to the same fallback pool. Optional local Ollama is detected when already running.
+API-key providers are configured in %APPDATA%\JARVIS\.env. Optional local Ollama is detected when already running.
 
 ## Run from source
 
@@ -32,13 +26,7 @@ Install Python 3.10+ and run:
 
     python orb_gui.py
 
-Terminal mode:
-
-    python jarvis_multi.py
-
-Diagnostics:
-
-    python jarvis_multi.py --doctor
+There is no terminal-mode product launcher. The desktop application is the primary and supported user experience.
 
 ## Provider aggregation
 
