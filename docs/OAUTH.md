@@ -1,10 +1,13 @@
 # OAuth connections
 
-OAuth is not one universal sign-in protocol for AI model access. Each service must explicitly support OAuth for installed/desktop apps and publish its own public-client ID, authorization endpoint, token endpoint and scopes.
+OAuth is provider-specific. JARVIS supports two safe connection paths:
 
-JARVIS includes `oauth_pkce.py`, a generic Authorization Code + PKCE (S256) helper using a loopback redirect. The provider router can invoke it for a custom provider configured with `"auth_type": "oauth"`. On JARVIS startup, the provider's consent page opens; after consent, its access token is held in memory for that run.
+1. **Official vendor CLI sign-in** for Gemini, GitHub Copilot, OpenAI Codex and Anthropic Claude. JARVIS launches each installed CLI in non-interactive prompt mode; the vendor CLI owns OAuth, credential storage, refresh and account checks. See [CLI provider setup](CLI-PROVIDERS.md).
+2. **Generic Authorization Code + PKCE** for other providers that explicitly issue public desktop OAuth credentials and expose a compatible OpenAI-style `/chat/completions` API.
 
-Example `config.json` provider entry (replace every example value with the provider's official published values):
+## Generic OAuth adapter
+
+The `oauth_pkce.py` helper uses a loopback callback and S256 PKCE. A custom provider can use `"auth_type": "oauth"` and supply official client settings in `config.json`:
 
 ```json
 {
@@ -20,7 +23,7 @@ Example `config.json` provider entry (replace every example value with the provi
         "client_id": "YOUR_PUBLIC_DESKTOP_CLIENT_ID",
         "authorization_url": "https://provider.example/oauth/authorize",
         "token_url": "https://provider.example/oauth/token",
-        "scope": "the-provider-documented-scope",
+        "scope": "provider-documented-scope",
         "redirect_port": 8769
       }
     }
@@ -28,8 +31,10 @@ Example `config.json` provider entry (replace every example value with the provi
 }
 ```
 
-The API must also expose an OpenAI-compatible `/chat/completions` endpoint. If it uses a different protocol, it needs a provider-specific adapter.
+Only use client IDs, endpoints and scopes issued or documented for your application by the provider. Do not copy private client IDs from another app, scrape browser profiles, extract subscription tokens, impersonate a first-party client, or circumvent service restrictions.
 
-Only use client IDs and endpoints issued or documented for your application by the provider. Do not copy private client IDs from another app, scrape browser profiles, extract subscription tokens from CLI tools, impersonate a first-party client, or circumvent service restrictions. If a provider only supports API keys, use its API-key integration instead.
+The generic helper currently supports authorization-code PKCE for compatible endpoints. Provider-specific refresh, revocation and secure persistent token storage are not yet implemented; its access token is held in memory and you may need to sign in again after restarting JARVIS. Do not print it, commit it, or share it.
 
-This first OAuth implementation supports authorization-code PKCE with a loopback redirect. Provider-specific consent, refresh, revocation and secure persistent token storage are not yet implemented; the access token is held in memory and you may need to sign in again after restarting JARVIS. Do not print it, commit it, or send it to anyone.
+## Important distinction
+
+The four vendor CLI integrations are not generic OAuth bearer tokens for their public REST APIs. For example, signing into Gemini CLI does not automatically create a Gemini Developer API key; Codex account login is consumed by Codex CLI; Claude Code plan sign-in is consumed by Claude Code; and Copilot CLI uses GitHub's own Copilot authorization and subscription checks. This separation is intentional and avoids unsupported token reuse.
