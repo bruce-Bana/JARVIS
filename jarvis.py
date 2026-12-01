@@ -1,5 +1,4 @@
 """JARVIS local-first assistant server. Standard library only."""
-import argparse
 import json
 import os
 import sqlite3
@@ -7,10 +6,7 @@ import threading
 import time
 import urllib.request
 import urllib.error
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT = {"name": "JARVIS", "model": "qwen2.5:3b",
@@ -119,6 +115,7 @@ class Runtime:
         self.store = Store(str(Path(c["data_dir"]) / "jarvis.sqlite3"))
         self.brain = Brain(c, self.store)
         self.started = time.time()
+        self.busy = False
 
     def state(self):
         tasks = self.store.query("SELECT id,title,done FROM tasks ORDER BY id DESC LIMIT 30",
@@ -135,38 +132,9 @@ class Runtime:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="JARVIS native assistant terminal")
-    parser.add_argument("--doctor", action="store_true", help="check local runtime and Ollama")
-    parser.add_argument("--cli", action="store_true", help="start terminal mode")
-    args = parser.parse_args()
-    c = config()
-    if args.doctor:
-        import sys
-        print("JARVIS diagnostic")
-        print("Python:", sys.version.split()[0])
-        print("Data:", c["data_dir"])
-        try:
-            with urllib.request.urlopen(c["ollama_url"].rstrip("/") + "/api/tags", timeout=2) as response:
-                print("Ollama online:", json.loads(response.read()).get("models", []))
-        except OSError:
-            print("Ollama offline (optional)")
-        return
-    rt = Runtime(c)
-    print("JARVIS terminal · type help or exit")
-    try:
-        while True:
-            try:
-                prompt = input("You > ").strip()
-            except EOFError:
-                break
-            if prompt.lower() in ("exit", "quit"):
-                break
-            if prompt:
-                print("JARVIS > " + rt.brain.ask(prompt))
-    except KeyboardInterrupt:
-        print("\\nGoodbye.")
-    finally:
-        rt.store.close()
+    """Launch the full native desktop application."""
+    from orb_gui import main as desktop_main
+    desktop_main()
 
 
 if __name__ == "__main__":
