@@ -41,7 +41,7 @@ class JarvisApp:
         self.orchestrator = AgentOrchestrator(self.runtime.brain.pool) if hasattr(self.runtime.brain, 'pool') else None
         self.knowledge = KnowledgeBase(self.runtime.store)
         self.skills = SkillRegistry(Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'JARVIS' / 'skills')
-        self.scheduler = WorkflowScheduler(self.runtime.store, lambda name, prompt: threading.Thread(target=lambda: self.runtime.brain.ask('Scheduled workflow: ' + name + '\\n' + prompt), daemon=True).start())
+        self.scheduler = WorkflowScheduler(self.runtime.store, lambda name, prompt: threading.Thread(target=lambda: self.runtime.brain.ask('Scheduled workflow: ' + name + '\n' + prompt), daemon=True).start())
         self.scheduler.start()
         self.events = queue.Queue()
         self.busy = False
@@ -374,7 +374,7 @@ class JarvisApp:
         names = [item["name"] for item in self.skills.list()]
         if not names:
             messagebox.showinfo("Skills", "Create a skill in the Skills workspace first.", parent=self.root); return
-        choice = simpledialog.askstring("Choose skill", "Available skills:\\n" + "\\n".join(names), parent=self.root)
+        choice = simpledialog.askstring("Choose skill", "Available skills:\n" + "\n".join(names), parent=self.root)
         if choice and choice in names:
             self.active_skill = choice
             messagebox.showinfo("Skills", "Active skill: " + choice, parent=self.root)
@@ -388,7 +388,7 @@ class JarvisApp:
         self.chat_entry.delete("1.0", "end")
         if self.active_skill:
             try:
-                prompt = "Apply these skill instructions:\\n" + self.skills.get_prompt(self.active_skill) + "\\n\\nUser request:\\n" + prompt
+                prompt = "Apply these skill instructions:\n" + self.skills.get_prompt(self.active_skill) + "\n\nUser request:\n" + prompt
             except KeyError:
                 self.active_skill = ""
         self._append_message("you", prompt)
@@ -779,7 +779,7 @@ class JarvisApp:
         self._label(inner, "Requires optional pyautogui. Every capture, click and typing action prompts for approval.", 8, MUTED, wraplength=720, justify="left").pack(anchor="w", pady=(12, 0))
 
     def _computer_controller(self):
-        gate = PermissionGate(lambda action, details: messagebox.askyesno("JARVIS permission", "Allow this action?\\n\\n" + action + "\\n" + details[:400], parent=self.root))
+        gate = PermissionGate(lambda action, details: messagebox.askyesno("JARVIS permission", "Allow this action?\n\n" + action + "\n" + details[:400], parent=self.root))
         return ComputerController(gate)
 
     def _capture_screen(self):
