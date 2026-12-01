@@ -1,8 +1,4 @@
-"""Unified multi-provider router for JARVIS.
-
-Uses provider-issued API keys and OpenAI-compatible chat endpoints. Providers are
-tried in configured priority order; transient failures automatically fall through.
-"""
+"""Unified multi-provider router for JARVIS with API-key and official OAuth connections."""
 import json
 import os
 import time
@@ -52,8 +48,7 @@ class ChatProvider:
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
         req = urllib.request.Request(self.base_url + "/chat/completions",
-                                     data=json.dumps(payload).encode(),
-                                     headers=headers, method="POST")
+            data=json.dumps(payload).encode(), headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
@@ -66,9 +61,10 @@ class ChatProvider:
 
 
 class ProviderPool:
-    """One model interface over many providers, with ordered fallback."""
+    """One model interface over many providers, with ordered fallback and cooldowns."""
     def __init__(self, config):
         self.config, self.providers, self.cooldowns = config, [], {}
+        self.setup_errors = []
         load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
         configured = config.get("providers") or []
         if configured:
@@ -79,12 +75,14 @@ class ProviderPool:
                 if item.get("auth_type") == "oauth":
                     oauth_config = item.get("oauth") or {}
                     if not oauth_config:
-                        raise ProviderError("OAuth provider needs an 'oauth' config object")
+                        self.setup_errors.append(f"{item.get('name','OAuth')}: missing OAuth settings")
+                        continue
                     try:
                         from oauth_pkce import authorize
                         key = authorize(oauth_config).get("access_token", "")
                     except Exception as exc:
-                        raise ProviderError(f"{item.get('name','OAuth')}: sign-in failed: {exc}") from exc
+                        self.setup_errors.append(f"{item.get('name','OAuth')}: sign-in failed: {exc}")
+                        continue
                 else:
                     env_name = item.get("api_key_env", "")
                     key = os.environ.get(env_name, "") if env_name else ""
@@ -103,7 +101,8 @@ class ProviderPool:
 
     def ask(self, messages):
         if not self.providers:
-            raise ProviderError("No AI provider configured. Add an API key to .env or start Ollama.")
+            detail = "\n".join(self.setup_errors)
+            raise ProviderError("No AI provider connected. Add API keys to .env or start Ollama. " + detail)
         errors, now = [], time.time()
         priorities = {x.get("name"): x.get("priority", 100)
                       for x in self.config.get("providers", [])}
