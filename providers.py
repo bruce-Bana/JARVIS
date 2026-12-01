@@ -1,6 +1,7 @@
 """Unified multi-provider router for JARVIS with API-key and official OAuth connections."""
 import json
 import os
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -68,7 +69,7 @@ class ChatProvider:
 
 
 CLI_DEFAULTS = {
-    "gemini_cli": ["gemini", "-p"],
+    "gemini_cli": ["gemini", "-p", "--output-format", "text"],
     "copilot_cli": ["copilot", "-p"],
     "codex_cli": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--color", "never"],
     "claude_cli": ["claude", "-p", "--output-format", "text", "--permission-mode", "plan"],
@@ -90,14 +91,14 @@ class CLIProvider:
         if system:
             prompt = "System instructions: " + system + "\\n\\n" + prompt
         try:
-            completed = __import__("subprocess").run(
+            completed = subprocess.run(
                 self.command + [prompt], capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=self.timeout,
                 check=False, shell=False
             )
         except FileNotFoundError as exc:
             raise ProviderError(f"{self.name}: official CLI not installed or not on PATH") from exc
-        except __import__("subprocess").TimeoutExpired as exc:
+        except subprocess.TimeoutExpired as exc:
             raise ProviderError(f"{self.name}: CLI timed out after {self.timeout}s") from exc
         if completed.returncode:
             detail = (completed.stderr or completed.stdout or "CLI returned an error").strip()
