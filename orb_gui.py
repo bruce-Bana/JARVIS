@@ -754,7 +754,38 @@ class JarvisApp:
         self.url_entry = tk.Entry(inner, font=(FONT, 10), relief="solid", bd=1)
         self.url_entry.pack(fill="x", pady=(7, 10)); self.url_entry.insert(0, "https://")
         self._button(inner, "Open with approval", self._open_approved_url, True, compact=True).pack(anchor="w")
-        self._label(inner, "Optional desktop screenshot and mouse/keyboard control require pyautogui and explicit per-action permission. No silent control is enabled.", 8, MUTED, wraplength=720, justify="left").pack(anchor="w", pady=(12, 0))
+        tk.Frame(inner, bg=LINE, height=1).pack(fill="x", pady=14)
+        self._label(inner, "DESKTOP CONTROL", 8, MUTED, "bold").pack(anchor="w", pady=(0,8))
+        controls = tk.Frame(inner, bg=SURFACE); controls.pack(fill="x")
+        self._button(controls, "Capture screenshot", self._capture_screen, compact=True).pack(side="left")
+        self._button(controls, "Click coordinates", self._desktop_click, compact=True).pack(side="left", padx=7)
+        self._button(controls, "Type text", self._desktop_type, compact=True).pack(side="left")
+        self._label(inner, "Requires optional pyautogui. Every capture, click and typing action prompts for approval.", 8, MUTED, wraplength=720, justify="left").pack(anchor="w", pady=(12, 0))
+
+    def _computer_controller(self):
+        gate = PermissionGate(lambda action, details: messagebox.askyesno("JARVIS permission", "Allow this action?\\n\\n" + action + "\\n" + details[:400], parent=self.root))
+        return ComputerController(gate)
+
+    def _capture_screen(self):
+        try:
+            shot = self._computer_controller().screenshot()
+            target = filedialog.asksaveasfilename(parent=self.root, title="Save screenshot", defaultextension=".png", filetypes=[("PNG image", "*.png")])
+            if target: shot.save(target); messagebox.showinfo("Screenshot", "Screenshot saved.", parent=self.root)
+        except Exception as exc: messagebox.showerror("Screenshot", str(exc), parent=self.root)
+
+    def _desktop_click(self):
+        x = simpledialog.askinteger("Desktop click", "Screen X coordinate:", minvalue=0, parent=self.root)
+        if x is None: return
+        y = simpledialog.askinteger("Desktop click", "Screen Y coordinate:", minvalue=0, parent=self.root)
+        if y is None: return
+        try: self._computer_controller().click(x, y); messagebox.showinfo("Desktop", "Click action completed.", parent=self.root)
+        except Exception as exc: messagebox.showerror("Desktop", str(exc), parent=self.root)
+
+    def _desktop_type(self):
+        value = simpledialog.askstring("Desktop typing", "Text to type (max 2,000 characters):", parent=self.root)
+        if not value: return
+        try: self._computer_controller().type_text(value); messagebox.showinfo("Desktop", "Typing action completed.", parent=self.root)
+        except Exception as exc: messagebox.showerror("Desktop", str(exc), parent=self.root)
 
     def _open_approved_url(self):
         gate = PermissionGate(lambda action, details: messagebox.askyesno("JARVIS permission", "Allow this action?\n\n" + action + "\n" + details[:400], parent=self.root))
