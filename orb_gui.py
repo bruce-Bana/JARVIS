@@ -399,11 +399,11 @@ class JarvisApp:
 
         def worker():
             try:
+                excerpts = self.knowledge.context(prompt)
+                request = ("Use these local document excerpts when relevant; do not invent facts.\n\n" + excerpts + "\n\nUser request: " + prompt) if excerpts else prompt
                 if use_multi_agent and self.orchestrator:
-                    answer = self.orchestrator.run(prompt)["final"]
+                    answer = self.orchestrator.run(request)["final"]
                 else:
-                    excerpts = self.knowledge.context(prompt)
-                    request = ("Use these local document excerpts when relevant; do not invent facts.\n\n" + excerpts + "\n\nUser request: " + prompt) if excerpts else prompt
                     answer = self.runtime.brain.ask(request)
             except Exception as exc:
                 answer = "I ran into a problem: " + str(exc)
