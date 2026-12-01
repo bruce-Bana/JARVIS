@@ -83,13 +83,13 @@ class CLIProvider:
         self.model = "managed-by-provider-cli"
 
     def chat(self, messages):
-        prompt = "\\n\\n".join(
+        prompt = "\n\n".join(
             ("User: " if m["role"] == "user" else "Assistant: ") + m["content"]
             for m in messages if m["role"] in ("user", "assistant")
         )
         system = next((m["content"] for m in messages if m["role"] == "system"), "")
         if system:
-            prompt = "System instructions: " + system + "\\n\\n" + prompt
+            prompt = "System instructions: " + system + "\n\n" + prompt
         try:
             completed = subprocess.run(
                 self.command + [prompt], capture_output=True, text=True,
