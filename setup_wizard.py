@@ -1,126 +1,136 @@
-"""First-run Windows setup: install official AI CLIs and open their sign-in flows."""
+"""First-run Windows setup: provision a private Node runtime and official AI CLIs."""
+import hashlib
 import json
 import os
 import queue
 import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+import urllib.request
+import zipfile
 from pathlib import Path
+from tkinter import messagebox, ttk
 
-APPDATA = Path(os.environ.get("APPDATA", str(Path.home() / "AppData/Roaming")))
-USER_DIR = APPDATA / "JARVIS"
-NPM_BIN = APPDATA / "npm"
+USER_DIR = Path(os.environ.get("APPDATA", str(Path.home() / "AppData/Roaming"))) / "JARVIS"
+RUNTIME_DIR = USER_DIR / "runtime"
+NODE_HOME = RUNTIME_DIR / "node"
+NPM_BIN = USER_DIR / "npm"
 
 PROVIDERS = [
-    ("Google Gemini", "gemini_cli", "gemini", ["gemini"], "gemini"),
-    ("GitHub Copilot", "copilot_cli", "copilot", ["copilot"], "copilot login"),
-    ("OpenAI Codex", "codex_cli", "codex", ["codex"], "codex login"),
-    ("Anthropic Claude", "claude_cli", "claude", ["claude"], "claude"),
+    ("Google Gemini", "gemini_cli", "gemini", "gemini"),
+    ("GitHub Copilot", "copilot_cli", "copilot", "copilot login"),
+    ("OpenAI Codex", "codex_cli", "codex", "codex login"),
+    ("Anthropic Claude", "claude_cli", "claude", "claude"),
+]
+NPM_PACKAGES = [
+    ("@google/gemini-cli", "gemini"),
+    ("@github/copilot", "copilot"),
+    ("@openai/codex", "codex"),
+    ("@anthropic-ai/claude-code", "claude"),
 ]
 
 
-def run_command(args, timeout=1800):
-    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, check=False,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+def log_download(message, log):
+    log(message)
+
+
+def install_private_node(log):
+    USER_DIR.mkdir(parents=True, exist_ok=True)
+    if (NODE_HOME / "node.exe").exists() and (NODE_HOME / "node_modules/npm/bin/npm-cli.js").exists():
+        log("JARVIS private Node.js runtime is already installed.")
+        return
+    log("Checking the latest official Node.js LTS release…")
+    request = urllib.request.Request("https://nodejs.org/dist/index.json",
+                                     headers={"User-Agent": "JARVIS-Setup/1.0"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        releases = json.loads(response.read().decode("utf-8"))
+    release = next((item for item in releases if item.get("lts")), None)
+    if not release:
+        raise RuntimeError("Could not find an official Node.js LTS release.")
+    version = release["version"]
+    archive = f"node-{version}-win-x64.zip"
+    base = f"https://nodejs.org/dist/{version}/"
+    with urllib.request.urlopen(base + "SHASUMS256.txt", timeout=30) as response:
+        checksums = response.read().decode("utf-8")
+    expected = next((line.split()[0] for line in checksums.splitlines()
+                     if line.split()[-1:] == [archive]), None)
+    if not expected:
+        raise RuntimeError("Official Node.js checksum was not found for " + archive)
+    zip_path = Path(tempfile.gettempdir()) / archive
+    log("Downloading official Node.js " + version + " runtime…")
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(base + archive, timeout=60) as response, open(zip_path, "wb") as output:
+        while True:
+            block = response.read(1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+            output.write(block)
+    if digest.hexdigest().lower() != expected.lower():
+        zip_path.unlink(missing_ok=True)
+        raise RuntimeError("Node.js archive checksum verification failed.")
+    log("Verified Node.js SHA-256. Installing privately for this Windows user…")
+    extract_root = RUNTIME_DIR / "extract"
+    if extract_root.exists():
+        shutil.rmtree(extract_root)
+    extract_root.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as archive_file:
+        archive_file.extractall(extract_root)
+    zip_path.unlink(missing_ok=True)
+    extracted = next(extract_root.glob("node-*-win-x64"), None)
+    if not extracted:
+        raise RuntimeError("The verified Node.js archive had an unexpected layout.")
+    if NODE_HOME.exists():
+        shutil.rmtree(NODE_HOME)
+    extracted.rename(NODE_HOME)
+    shutil.rmtree(extract_root, ignore_errors=True)
+    log("Node.js " + version + " is ready. No system-wide installation or administrator access was needed.")
+
+
+def build_environment():
+    env = os.environ.copy()
+    env["PATH"] = os.pathsep.join([str(NPM_BIN), str(NODE_HOME), env.get("PATH", "")])
+    env["NPM_CONFIG_PREFIX"] = str(NPM_BIN)
+    env["npm_config_ignore_scripts"] = "false"
+    return env
 
 
 def command_path(name):
-    found = shutil.which(name)
-    if found:
-        return found
-    for suffix in (".cmd", ".exe", ".bat"):
-        candidate = NPM_BIN / (name + suffix)
-        if candidate.exists():
-            return str(candidate)
-    return None
-
-
-def run_installer_command(args, log):
-    log("Running: " + " ".join(args))
-    result = run_command(args)
-    if result.stdout:
-        log(result.stdout[-3000:])
-    if result.stderr:
-        log(result.stderr[-3000:])
-    if result.returncode:
-        raise RuntimeError("Command failed (" + str(result.returncode) + "): " + " ".join(args))
-    return result
-
-
-def ensure_winget(log):
-    if shutil.which("winget"):
-        return
-    raise RuntimeError(
-        "Windows Package Manager (winget) is missing. Install or update 'App Installer' "
-        "from Microsoft Store, then run JARVIS Setup again."
-    )
-
-
-def refresh_path():
-    extra = [r"C:\Program Files\nodejs", str(NPM_BIN)]
-    current = os.environ.get("PATH", "")
-    os.environ["PATH"] = os.pathsep.join(extra + [current])
-
-
-def ensure_node(log):
-    refresh_path()
-    npm_candidate = Path(r"C:\Program Files\nodejs\npm.cmd")
-    if shutil.which("node") and (shutil.which("npm") or npm_candidate.exists()):
-        log("Node.js and npm are already installed.")
-        return
-    ensure_winget(log)
-    run_installer_command([
-        "winget", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--silent",
-        "--accept-package-agreements", "--accept-source-agreements"
-    ], log)
-    refresh_path()
-    if not shutil.which("node") and not Path(r"C:\Program Files\nodejs\node.exe").exists():
-        raise RuntimeError("Node.js installation finished but node.exe was not found. Restart Windows and run setup again.")
-    if not shutil.which("npm") and not Path(r"C:\Program Files\nodejs\npm.cmd").exists():
-        raise RuntimeError("npm was not found after installing Node.js. Restart Windows and run setup again.")
-    log("Node.js and npm are ready.")
+    env_path = os.pathsep.join([str(NPM_BIN), str(NODE_HOME), os.environ.get("PATH", "")])
+    return shutil.which(name, path=env_path)
 
 
 def install_providers(log):
     USER_DIR.mkdir(parents=True, exist_ok=True)
     NPM_BIN.mkdir(parents=True, exist_ok=True)
-    ensure_node(log)
-    env = os.environ.copy()
-    env["PATH"] = str(NPM_BIN) + os.pathsep + env.get("PATH", "")
-    env["NPM_CONFIG_PREFIX"] = str(APPDATA / "npm")
-    npm = shutil.which("npm") or str(Path(r"C:\Program Files\nodejs\npm.cmd"))
-    if not Path(npm).exists() and not shutil.which("npm"):
-        raise RuntimeError("npm could not be located after Node.js setup.")
-    # Install npm packages into the user's profile rather than requiring admin rights.
-    for package, binary in (("@google/gemini-cli", "gemini"), ("@openai/codex", "codex")):
+    install_private_node(log)
+    node = NODE_HOME / "node.exe"
+    npm_cli = NODE_HOME / "node_modules/npm/bin/npm-cli.js"
+    if not node.exists() or not npm_cli.exists():
+        raise RuntimeError("The private Node.js runtime is incomplete.")
+    env = build_environment()
+    for package, binary in NPM_PACKAGES:
         if command_path(binary):
             log(binary + " is already installed.")
             continue
-        log("Installing " + package + " for the current Windows user…")
-        npm_command = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c",
-                       '"' + npm + '" install -g ' + package]
-        result = subprocess.run(npm_command, capture_output=True,
-            text=True, encoding="utf-8", errors="replace", timeout=1800, env=env,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        log("Installing official provider CLI " + package + "…")
+        result = subprocess.run(
+            [str(node), str(npm_cli), "install", "--global", "--prefix", str(NPM_BIN), package],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=1800, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        )
         if result.stdout:
             log(result.stdout[-2500:])
         if result.stderr:
             log(result.stderr[-2500:])
         if result.returncode:
-            raise RuntimeError("Could not install " + package + ". " + (result.stderr or result.stdout)[-1200:])
-    ensure_winget(log)
-    for package_id, binary in (("GitHub.Copilot", "copilot"), ("Anthropic.ClaudeCode", "claude")):
-        if command_path(binary):
-            log(binary + " is already installed.")
-            continue
-        log("Installing " + package_id + "…")
-        run_installer_command([
-            "winget", "install", "--id", package_id, "-e", "--silent",
-            "--accept-package-agreements", "--accept-source-agreements"
-        ], log)
+            raise RuntimeError("Could not install " + package + ". " +
+                               (result.stderr or result.stdout)[-1200:])
+        if not command_path(binary):
+            raise RuntimeError(package + " installed but its command shim was not found.")
     config_path = USER_DIR / "config.json"
     config = {}
     if config_path.exists():
@@ -129,25 +139,23 @@ def install_providers(log):
         except (OSError, ValueError):
             config = {}
     config["providers"] = [
-        {"name": key, "auth_type": "cli", "enabled": True, "priority": i + 1}
-        for i, (_, key, _, _, _) in enumerate(PROVIDERS)
+        {"name": key, "auth_type": "cli", "enabled": True, "priority": index + 1}
+        for index, (_, key, _, _) in enumerate(PROVIDERS)
     ]
-    USER_DIR.mkdir(parents=True, exist_ok=True)
     config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
-    log("Provider configuration saved to " + str(config_path))
-    log("Installation stage completed. Sign in to each provider from the next screen.")
+    log("All four provider clients are installed.")
+    log("JARVIS provider configuration saved in " + str(config_path))
 
 
 class SetupApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("JARVIS — First-run setup")
+        self.root.title("JARVIS — Automatic setup")
         self.root.geometry("680x560")
         self.root.minsize(620, 500)
         self.root.configure(bg="#071321")
         self.events = queue.Queue()
         self.running = False
-        self.status = {}
         self._build()
         self.root.after(100, self._pump)
         self.root.after(700, self.install)
@@ -158,42 +166,41 @@ class SetupApp:
         style.configure("TProgressbar", troughcolor="#14283a", background="#56bfff")
         tk.Label(self.root, text="J A R V I S", bg="#071321", fg="#a9e2ff",
                  font=("Segoe UI", 20, "bold")).pack(pady=(18, 2))
-        tk.Label(self.root, text="Automatic installation · Provider setup · Account sign-in",
+        tk.Label(self.root, text="Automatic runtime · AI provider installation · Account connection",
                  bg="#071321", fg="#88a9c1", font=("Segoe UI", 9)).pack(pady=(0, 14))
         self.progress = ttk.Progressbar(self.root, mode="indeterminate")
         self.progress.pack(fill="x", padx=22, pady=(0, 12))
-        self.status_label = tk.Label(self.root, text="Ready to prepare this PC.",
+        self.status_label = tk.Label(self.root, text="Preparing this PC…",
                  bg="#071321", fg="#d8edff", anchor="w")
         self.status_label.pack(fill="x", padx=22, pady=(0, 10))
         self.log = tk.Text(self.root, height=13, bg="#0b1c2b", fg="#bfe5ff",
                            insertbackground="white", relief="flat", wrap="word",
                            font=("Consolas", 9))
         self.log.pack(fill="both", expand=True, padx=22, pady=(0, 12))
-        self.buttons = tk.Frame(self.root, bg="#071321")
-        self.buttons.pack(fill="x", padx=22, pady=(0, 18))
-        self.install_btn = tk.Button(self.buttons, text="Install everything",
-            command=self.install, bg="#1675ad", fg="white", activebackground="#238bc8",
-            relief="flat", padx=16, pady=10, font=("Segoe UI", 9, "bold"))
+        buttons = tk.Frame(self.root, bg="#071321")
+        buttons.pack(fill="x", padx=22, pady=(0, 18))
+        self.install_btn = tk.Button(buttons, text="Retry installation", command=self.install,
+            bg="#1675ad", fg="white", activebackground="#238bc8", relief="flat",
+            padx=16, pady=10, font=("Segoe UI", 9, "bold"), state="disabled")
         self.install_btn.pack(side="left")
-        self.connect_btn = tk.Button(self.buttons, text="Connect accounts",
-            command=self.connect_all, bg="#15334a", fg="#ccecff", relief="flat",
-            padx=16, pady=10, state="disabled")
+        self.connect_btn = tk.Button(buttons, text="Connect accounts", command=self.connect_all,
+            bg="#15334a", fg="#ccecff", relief="flat", padx=16, pady=10, state="disabled")
         self.connect_btn.pack(side="left", padx=8)
-        self.launch_btn = tk.Button(self.buttons, text="Launch JARVIS",
-            command=self.launch, bg="#15334a", fg="#ccecff", relief="flat",
-            padx=16, pady=10, state="disabled")
+        self.launch_btn = tk.Button(buttons, text="Launch JARVIS", command=self.launch,
+            bg="#15334a", fg="#ccecff", relief="flat", padx=16, pady=10, state="disabled")
         self.launch_btn.pack(side="right")
 
-    def log_line(self, text):
-        self.events.put(("log", text))
+    def log_line(self, message):
+        self.events.put(("log", message))
 
     def install(self):
         if self.running:
             return
         self.running = True
         self.install_btn.config(state="disabled")
+        self.connect_btn.config(state="disabled")
         self.progress.start(12)
-        self.status_label.config(text="Installing Node.js and the four official AI clients…")
+        self.status_label.config(text="Installing the runtime and all four AI clients…")
         threading.Thread(target=self._install_worker, daemon=True).start()
 
     def _install_worker(self):
@@ -208,42 +215,36 @@ class SetupApp:
             return
         self.running = True
         self.connect_btn.config(state="disabled")
-        self.status_label.config(text="Opening provider sign-in terminals…")
+        self.status_label.config(text="Opening official account sign-in flows…")
         threading.Thread(target=self._connect_worker, daemon=True).start()
 
     def _connect_worker(self):
         failures = []
-        for display, key, command, _, login in PROVIDERS:
+        env = build_environment()
+        for display, key, command, login in PROVIDERS:
             executable = command_path(command)
             if not executable:
                 failures.append(display + ": command not found")
-                self.log_line(display + " is not installed. Run Install everything first.")
+                self.log_line(display + " is not installed.")
                 continue
-            self.log_line("Starting " + display + " sign-in: " + login)
+            args = [executable] + (["login"] if key in ("copilot_cli", "codex_cli") else [])
             try:
-                if key == "gemini_cli":
-                    args = [executable]
-                elif key == "copilot_cli":
-                    args = [executable, "login"]
-                elif key == "codex_cli":
-                    args = [executable, "login"]
-                else:
-                    args = [executable]
                 command_line = subprocess.list2cmdline(args)
-                subprocess.Popen([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/k", command_line],
-                    cwd=str(USER_DIR), creationflags=subprocess.CREATE_NEW_CONSOLE)
-                self.log_line("Complete the browser/account steps in the " + display + " window, then close it.")
+                subprocess.Popen(
+                    [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/k", command_line],
+                    cwd=str(USER_DIR), env=env, creationflags=subprocess.CREATE_NEW_CONSOLE
+                )
+                self.log_line(display + " sign-in opened. Complete the vendor's browser/account approval.")
             except Exception as exc:
                 failures.append(display + ": " + str(exc))
-                self.log_line(display + " sign-in could not be started: " + str(exc))
+                self.log_line(display + " could not be started: " + str(exc))
         self.events.put(("connected", failures))
 
     def launch(self):
-        exe = Path(sys_executable_dir()) / "orb_gui.exe"
+        exe = Path(sys.executable).resolve().parent / "orb_gui.exe"
         if not exe.exists():
             exe = Path(__file__).resolve().parent / "orb_gui.py"
         if exe.suffix == ".py":
-            import sys
             subprocess.Popen([sys.executable, str(exe)])
         else:
             subprocess.Popen([str(exe)])
@@ -259,31 +260,27 @@ class SetupApp:
                 elif kind == "installed":
                     self.running = False
                     self.progress.stop()
-                    self.status_label.config(text="Provider software installed. Next, connect your accounts.")
+                    self.status_label.config(text="All provider software installed. Connecting accounts…")
+                    self.install_btn.config(state="disabled")
                     self.connect_btn.config(state="normal")
                     self.launch_btn.config(state="normal")
-                    self.log.insert("end", "\nInstallation complete. Opening provider sign-in windows…\n")
-                    self.root.after(1200, self.connect_all)
+                    self.log.insert("end", "\nInstallation complete. Starting sign-in windows…\n")
+                    self.root.after(1000, self.connect_all)
                 elif kind == "connected":
                     self.running = False
-                    self.status_label.config(text="Sign-in windows opened. Finish any approvals, then launch JARVIS.")
+                    self.status_label.config(text="Sign-in windows opened. Approve each account, then launch JARVIS.")
                     self.launch_btn.config(state="normal")
                     if payload:
-                        self.log.insert("end", "\nSome sign-in windows could not be opened: " + "; ".join(payload) + "\n")
+                        self.log.insert("end", "\nSome sign-in windows need attention: " + "; ".join(payload) + "\n")
                 elif kind == "error":
                     self.running = False
                     self.progress.stop()
                     self.install_btn.config(state="normal")
-                    self.status_label.config(text="Setup needs attention.")
+                    self.status_label.config(text="Setup could not complete automatically.")
                     messagebox.showerror("JARVIS setup", str(payload))
         except queue.Empty:
             pass
         self.root.after(100, self._pump)
-
-
-def sys_executable_dir():
-    import sys
-    return str(Path(sys.executable).resolve().parent)
 
 
 def main():
