@@ -9,7 +9,6 @@ import time
 import urllib.error
 import urllib.request
 
-
 PRESETS = {
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-4o-mini"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"),
@@ -67,21 +66,28 @@ class ChatProvider:
 
 
 class ProviderPool:
-    """Provider aggregation with ordered fallback and simple cooldowns."""
+    """One model interface over many providers, with ordered fallback."""
     def __init__(self, config):
-        self.config = config
-        self.providers = []
-        self.cooldowns = {}
+        self.config, self.providers, self.cooldowns = config, [], {}
         load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
         configured = config.get("providers") or []
         if configured:
             for item in configured:
                 if not item.get("enabled", True):
                     continue
-                env_name = item.get("api_key_env", "")
-                key = os.environ.get(env_name, "") if env_name else item.get("api_key", "")
+                key = ""
                 if item.get("auth_type") == "oauth":
-                    key = os.environ.get(item.get("token_env", ""), "")
+                    oauth_config = item.get("oauth") or {}
+                    if not oauth_config:
+                        raise ProviderError("OAuth provider needs an 'oauth' config object")
+                    try:
+                        from oauth_pkce import authorize
+                        key = authorize(oauth_config).get("access_token", "")
+                    except Exception as exc:
+                        raise ProviderError(f"{item.get('name','OAuth')}: sign-in failed: {exc}") from exc
+                else:
+                    env_name = item.get("api_key_env", "")
+                    key = os.environ.get(env_name, "") if env_name else ""
                 if item.get("base_url") and item.get("model") and (key or item.get("allow_no_key")):
                     self.providers.append(ChatProvider(
                         item.get("name", "custom"), item["base_url"], item["model"], key))
@@ -98,12 +104,11 @@ class ProviderPool:
     def ask(self, messages):
         if not self.providers:
             raise ProviderError("No AI provider configured. Add an API key to .env or start Ollama.")
-        errors = []
-        now = time.time()
+        errors, now = [], time.time()
+        priorities = {x.get("name"): x.get("priority", 100)
+                      for x in self.config.get("providers", [])}
         candidates = sorted(self.providers, key=lambda p: (
-            self.cooldowns.get(p.name, 0) > now,
-            next((x.get("priority", 100) for x in self.config.get("providers", [])
-                  if x.get("name") == p.name), 100)))
+            self.cooldowns.get(p.name, 0) > now, priorities.get(p.name, 100)))
         for provider in candidates:
             if self.cooldowns.get(provider.name, 0) > now:
                 continue
@@ -113,6 +118,5 @@ class ProviderPool:
                 return answer, provider.name, provider.model
             except ProviderError as exc:
                 errors.append(str(exc))
-                # Cool down failing endpoints briefly; fallback continues immediately.
                 self.cooldowns[provider.name] = time.time() + 20
         raise ProviderError("All configured providers failed:\n" + "\n".join(errors))
