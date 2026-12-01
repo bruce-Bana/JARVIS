@@ -10,7 +10,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
-DefaultDirName={autopf}\JARVIS
+DefaultDirName={localappdata}\Programs\JARVIS
 DefaultGroupName=JARVIS
 UninstallDisplayIcon={app}\{#AppExe}
 ArchitecturesAllowed=x64
@@ -33,6 +33,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\dist\JARVIS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\.env.example"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\config.example.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\JARVIS Orb"; Filename: "{app}\orb_gui.exe"; WorkingDir: "{app}"
@@ -49,14 +50,18 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   UserConfigDir: String;
   UserEnvFile: String;
+  UserJsonFile: String;
 begin
   if CurStep = ssPostInstall then
   begin
     UserConfigDir := ExpandConstant('{userappdata}\JARVIS');
     UserEnvFile := UserConfigDir + '\.env';
+    UserJsonFile := UserConfigDir + '\config.json';
     if not DirExists(UserConfigDir) then
       ForceDirectories(UserConfigDir);
     if not FileExists(UserEnvFile) then
       FileCopy(ExpandConstant('{app}\.env.example'), UserEnvFile, False);
+    if not FileExists(UserJsonFile) then
+      FileCopy(ExpandConstant('{app}\config.example.json'), UserJsonFile, False);
   end;
 end;
