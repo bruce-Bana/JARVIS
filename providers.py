@@ -69,10 +69,10 @@ class ChatProvider:
 
 
 CLI_DEFAULTS = {
-    "gemini_cli": ["gemini", "-p", "--output-format", "text"],
+    "gemini_cli": ["gemini", "--output-format", "text", "-p"],
     "copilot_cli": ["copilot", "-p"],
     "codex_cli": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--color", "never"],
-    "claude_cli": ["claude", "-p", "--output-format", "text", "--permission-mode", "plan"],
+    "claude_cli": ["claude", "--output-format", "text", "--permission-mode", "plan", "-p"],
 }
 
 
