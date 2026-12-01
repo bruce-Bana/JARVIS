@@ -37,6 +37,9 @@ class JarvisApp:
     def __init__(self, root):
         self.root = root
         self.runtime = jarvis_multi.create_runtime()
+        self.orchestrator = AgentOrchestrator(self.runtime.brain.pool) if hasattr(self.runtime.brain, 'pool') else None
+        self.knowledge = KnowledgeBase(self.runtime.store)
+        self.skills = SkillRegistry(Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'JARVIS' / 'skills')
         self.events = queue.Queue()
         self.busy = False
         self.page = "Chat"
@@ -300,6 +303,8 @@ class JarvisApp:
         )
         self.chat_entry.pack(side="left", fill="both", expand=True, padx=(3, 0), pady=3)
         self.chat_entry.insert("1.0", "")
+        self.multi_agent_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(inner, text="Multi-agent mode", variable=self.multi_agent_var, bg=SURFACE, fg=MUTED, activebackground=SURFACE, selectcolor=BLUE_PALE, font=(FONT, 8)).pack(anchor="w", pady=(7, 0))
         self.chat_entry.bind("<Control-Return>", self._send_chat)
         self._button(
             composer, "Send  ↗", self._send_chat, True, compact=True
@@ -370,7 +375,12 @@ class JarvisApp:
 
         def worker():
             try:
-                answer = self.runtime.brain.ask(prompt)
+                if self.multi_agent_var.get() and self.orchestrator:
+                    answer = self.orchestrator.run(prompt)["final"]
+                else:
+                    excerpts = self.knowledge.context(prompt)
+                    request = ("Use these local document excerpts when relevant; do not invent facts.\n\n" + excerpts + "\n\nUser request: " + prompt) if excerpts else prompt
+                    answer = self.runtime.brain.ask(request)
             except Exception as exc:
                 answer = "I ran into a problem: " + str(exc)
             self.events.put(("answer", answer))
