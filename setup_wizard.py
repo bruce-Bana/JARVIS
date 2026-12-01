@@ -59,8 +59,16 @@ def ensure_winget(log):
     )
 
 
+def refresh_path():
+    extra = [r"C:\Program Files\nodejs", str(NPM_BIN)]
+    current = os.environ.get("PATH", "")
+    os.environ["PATH"] = os.pathsep.join(extra + [current])
+
+
 def ensure_node(log):
-    if shutil.which("node") and shutil.which("npm"):
+    refresh_path()
+    npm_candidate = Path(r"C:\Program Files\nodejs\npm.cmd")
+    if shutil.which("node") and (shutil.which("npm") or npm_candidate.exists()):
         log("Node.js and npm are already installed.")
         return
     ensure_winget(log)
@@ -68,7 +76,12 @@ def ensure_node(log):
         "winget", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--silent",
         "--accept-package-agreements", "--accept-source-agreements"
     ], log)
-    log("Node.js installed. If this setup process cannot see npm yet, restart setup after Windows refreshes PATH.")
+    refresh_path()
+    if not shutil.which("node") and not Path(r"C:\Program Files\nodejs\node.exe").exists():
+        raise RuntimeError("Node.js installation finished but node.exe was not found. Restart Windows and run setup again.")
+    if not shutil.which("npm") and not Path(r"C:\Program Files\nodejs\npm.cmd").exists():
+        raise RuntimeError("npm was not found after installing Node.js. Restart Windows and run setup again.")
+    log("Node.js and npm are ready.")
 
 
 def install_providers(log):
@@ -78,10 +91,18 @@ def install_providers(log):
     env = os.environ.copy()
     env["PATH"] = str(NPM_BIN) + os.pathsep + env.get("PATH", "")
     env["NPM_CONFIG_PREFIX"] = str(APPDATA / "npm")
+    npm = shutil.which("npm") or str(Path(r"C:\Program Files\nodejs\npm.cmd"))
+    if not Path(npm).exists() and not shutil.which("npm"):
+        raise RuntimeError("npm could not be located after Node.js setup.")
     # Install npm packages into the user's profile rather than requiring admin rights.
-    for package in ("@google/gemini-cli", "@openai/codex"):
+    for package, binary in (("@google/gemini-cli", "gemini"), ("@openai/codex", "codex")):
+        if command_path(binary):
+            log(binary + " is already installed.")
+            continue
         log("Installing " + package + " for the current Windows user…")
-        result = subprocess.run(["npm", "install", "-g", package], capture_output=True,
+        npm_command = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c",
+                       '"' + npm + '" install -g ' + package]
+        result = subprocess.run(npm_command, capture_output=True,
             text=True, encoding="utf-8", errors="replace", timeout=1800, env=env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if result.stdout:
@@ -91,7 +112,10 @@ def install_providers(log):
         if result.returncode:
             raise RuntimeError("Could not install " + package + ". " + (result.stderr or result.stdout)[-1200:])
     ensure_winget(log)
-    for package_id in ("GitHub.Copilot", "Anthropic.ClaudeCode"):
+    for package_id, binary in (("GitHub.Copilot", "copilot"), ("Anthropic.ClaudeCode", "claude")):
+        if command_path(binary):
+            log(binary + " is already installed.")
+            continue
         log("Installing " + package_id + "…")
         run_installer_command([
             "winget", "install", "--id", package_id, "-e", "--silent",
@@ -126,6 +150,7 @@ class SetupApp:
         self.status = {}
         self._build()
         self.root.after(100, self._pump)
+        self.root.after(700, self.install)
 
     def _build(self):
         style = ttk.Style()
@@ -204,7 +229,9 @@ class SetupApp:
                     args = [executable, "login"]
                 else:
                     args = [executable]
-                subprocess.Popen(args, cwd=str(USER_DIR), creationflags=subprocess.CREATE_NEW_CONSOLE)
+                command_line = subprocess.list2cmdline(args)
+                subprocess.Popen([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/k", command_line],
+                    cwd=str(USER_DIR), creationflags=subprocess.CREATE_NEW_CONSOLE)
                 self.log_line("Complete the browser/account steps in the " + display + " window, then close it.")
             except Exception as exc:
                 failures.append(display + ": " + str(exc))
@@ -235,7 +262,8 @@ class SetupApp:
                     self.status_label.config(text="Provider software installed. Next, connect your accounts.")
                     self.connect_btn.config(state="normal")
                     self.launch_btn.config(state="normal")
-                    self.log.insert("end", "\nInstallation complete.\n")
+                    self.log.insert("end", "\nInstallation complete. Opening provider sign-in windows…\n")
+                    self.root.after(1200, self.connect_all)
                 elif kind == "connected":
                     self.running = False
                     self.status_label.config(text="Sign-in windows opened. Finish any approvals, then launch JARVIS.")
