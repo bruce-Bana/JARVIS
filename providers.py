@@ -90,11 +90,18 @@ class CLIProvider:
         system = next((m["content"] for m in messages if m["role"] == "system"), "")
         if system:
             prompt = "System instructions: " + system + "\n\n" + prompt
+        argv = self.command + [prompt]
+        env = os.environ.copy()
+        if os.name == "nt":
+            appdata = os.environ.get("APPDATA")
+            if appdata:
+                env["PATH"] = os.path.join(appdata, "npm") + os.pathsep + env.get("PATH", "")
+            argv = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c"] + argv
         try:
             completed = subprocess.run(
-                self.command + [prompt], capture_output=True, text=True,
+                argv, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=self.timeout,
-                check=False, shell=False
+                check=False, shell=False, env=env
             )
         except FileNotFoundError as exc:
             raise ProviderError(f"{self.name}: official CLI not installed or not on PATH") from exc
