@@ -23,14 +23,21 @@ PRESETS = {
 
 
 def load_dotenv(path):
-    if not os.path.isfile(path):
-        return
-    with open(path, encoding="utf-8-sig") as stream:
-        for line in stream:
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                key, value = line.split("=", 1)
-                os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+    """Load per-user config first, then project-local .env; never overwrite process env."""
+    candidates = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        candidates.append(os.path.join(appdata, "JARVIS", ".env"))
+    candidates.append(path)
+    for candidate in candidates:
+        if not os.path.isfile(candidate):
+            continue
+        with open(candidate, encoding="utf-8-sig") as stream:
+            for line in stream:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    os.environ.setdefault(key.strip(), value.strip().strip("\\"'"))
 
 
 class ProviderError(Exception):
