@@ -43,3 +43,20 @@ Name: "{autodesktop}\JARVIS"; Filename: "{app}\orb_gui.exe"; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\orb_gui.exe"; Description: "Launch JARVIS"; Flags: postinstall nowait skipifsilent
+
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  UserConfigDir: String;
+  UserEnvFile: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    UserConfigDir := ExpandConstant('{userappdata}\JARVIS');
+    UserEnvFile := UserConfigDir + '\.env';
+    if not DirExists(UserConfigDir) then
+      ForceDirectories(UserConfigDir);
+    if not FileExists(UserEnvFile) then
+      FileCopy(ExpandConstant('{app}\.env.example'), UserEnvFile, False);
+  end;
+end;
