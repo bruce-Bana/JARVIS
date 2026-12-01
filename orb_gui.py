@@ -8,7 +8,7 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import messagebox, simpledialog, ttk, filedialog
 from pathlib import Path
 
 import jarvis_multi
@@ -138,7 +138,7 @@ class JarvisApp:
 
         nav_items = (
             ("Chat", "◉"), ("Memory", "◇"), ("Tasks", "▤"),
-            ("Providers", "⌘"), ("Advanced", "✧"), ("Settings", "⚙")
+            ("Providers", "⌘"), ("Knowledge", "▧"), ("Automation", "◷"), ("Skills", "✧"), ("Computer", "⌘"), ("Integrations", "⇄"), ("Settings", "⚙")
         )
         for name, glyph in nav_items:
             btn = tk.Button(
@@ -214,7 +214,11 @@ class JarvisApp:
             "Memory": "Your private knowledge store",
             "Tasks": "Your personal task list",
             "Providers": "AI connections and availability",
-            "Advanced": "Automation, knowledge, skills and integrations",
+            "Knowledge": "Search your private document library",
+            "Automation": "Schedule recurring assistant workflows",
+            "Skills": "Manage reusable assistant skills",
+            "Computer": "Permission-controlled browser actions",
+            "Integrations": "Optional Telegram and WhatsApp connections",
             "Settings": "Application preferences and data",
         }.get(name, "JARVIS desktop workspace"))
         for child in self.content.winfo_children():
@@ -632,6 +636,137 @@ class JarvisApp:
             self._label(inner, title, 10, TEXT, "bold").pack(anchor="w")
             self._label(inner, detail, 8, MUTED, wraplength=740, justify="left").pack(anchor="w", pady=(4,0))
         self._label(self.page_frame, "These are runtime foundations. Dedicated guided screens, inbound webhooks and unattended messaging remain future work.", 8, MUTED, wraplength=760, justify="left", bg=BG).pack(anchor="w", pady=12)
+
+
+    def _page_knowledge(self):
+        self._page_intro("Document knowledge", "Import text-based files. JARVIS retrieves relevant passages automatically in chat.")
+        card, inner = self._card(self.page_frame, 14)
+        card.pack(fill="both", expand=True)
+        bar = tk.Frame(inner, bg=SURFACE); bar.pack(fill="x", pady=(0, 10))
+        self._button(bar, "Import documents", self._import_knowledge, True, compact=True).pack(side="left")
+        self._button(bar, "Remove selected", self._remove_knowledge, compact=True).pack(side="left", padx=8)
+        self.knowledge_tree = ttk.Treeview(inner, columns=("path", "added"), show="headings")
+        self.knowledge_tree.heading("path", text="DOCUMENT"); self.knowledge_tree.heading("added", text="ADDED")
+        self.knowledge_tree.column("path", width=540); self.knowledge_tree.column("added", width=150)
+        self.knowledge_tree.pack(fill="both", expand=True); self._refresh_knowledge()
+
+    def _refresh_knowledge(self):
+        if not hasattr(self, "knowledge_tree") or not self.knowledge_tree.winfo_exists(): return
+        for item in self.knowledge_tree.get_children(): self.knowledge_tree.delete(item)
+        for ident, title, path, stamp in self.knowledge.list_documents():
+            self.knowledge_tree.insert("", "end", iid=str(ident), values=(title, time.strftime("%d %b %Y", time.localtime(stamp))))
+
+    def _import_knowledge(self):
+        paths = filedialog.askopenfilenames(parent=self.root, title="Import documents", filetypes=[("Text documents", "*.txt *.md *.rst *.csv *.log")])
+        for path in paths:
+            try:
+                item = self.knowledge.add_file(path)
+                messagebox.showinfo("Document imported", item["title"] + " · " + str(item["chunks"]) + " sections", parent=self.root)
+            except Exception as exc: messagebox.showerror("Document import", str(exc), parent=self.root)
+        self._refresh_knowledge()
+
+    def _remove_knowledge(self):
+        for item in self.knowledge_tree.selection(): self.knowledge.remove(int(item))
+        self._refresh_knowledge()
+
+    def _page_automation(self):
+        self._page_intro("Scheduled workflows", "Recurring prompts are stored locally and run through your configured AI provider.")
+        card, inner = self._card(self.page_frame, 14); card.pack(fill="both", expand=True)
+        bar = tk.Frame(inner, bg=SURFACE); bar.pack(fill="x", pady=(0, 10))
+        self._button(bar, "+ Add workflow", self._add_workflow, True, compact=True).pack(side="left")
+        self._button(bar, "Pause / resume", self._toggle_workflow, compact=True).pack(side="left", padx=8)
+        self._button(bar, "Delete", self._delete_workflow, compact=True).pack(side="left")
+        self.workflow_tree = ttk.Treeview(inner, columns=("interval", "state", "next"), show="tree headings")
+        self.workflow_tree.heading("#0", text="WORKFLOW"); self.workflow_tree.heading("interval", text="EVERY"); self.workflow_tree.heading("state", text="STATE"); self.workflow_tree.heading("next", text="NEXT RUN")
+        self.workflow_tree.column("#0", width=280); self.workflow_tree.column("interval", width=90); self.workflow_tree.column("state", width=90); self.workflow_tree.column("next", width=170)
+        self.workflow_tree.pack(fill="both", expand=True); self._refresh_workflows()
+
+    def _refresh_workflows(self):
+        if not hasattr(self, "workflow_tree") or not self.workflow_tree.winfo_exists(): return
+        for item in self.workflow_tree.get_children(): self.workflow_tree.delete(item)
+        for ident, name, prompt, interval, enabled, nxt, last in self.runtime.store.query("SELECT id,name,prompt,interval_seconds,enabled,next_run,last_run FROM workflows ORDER BY next_run", fetch=True):
+            self.workflow_tree.insert("", "end", iid=ident, text=name, values=(str(interval // 60) + " min", "Enabled" if enabled else "Paused", time.strftime("%d %b %H:%M", time.localtime(nxt))))
+
+    def _ensure_scheduler_table(self):
+        self.runtime.store.query("CREATE TABLE IF NOT EXISTS workflows(id TEXT PRIMARY KEY,name TEXT NOT NULL,prompt TEXT NOT NULL,interval_seconds INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,next_run REAL NOT NULL,last_run REAL)")
+
+    def _add_workflow(self):
+        name = simpledialog.askstring("New workflow", "Workflow name:", parent=self.root)
+        if not name: return
+        prompt = simpledialog.askstring("Workflow prompt", "What should JARVIS do each time?", parent=self.root)
+        if not prompt: return
+        minutes = simpledialog.askinteger("Schedule", "Repeat every how many minutes? (minimum 1)", minvalue=1, parent=self.root)
+        if minutes is None: return
+        self._ensure_scheduler_table()
+        import uuid
+        self.runtime.store.query("INSERT INTO workflows(id,name,prompt,interval_seconds,enabled,next_run) VALUES(?,?,?,?,1,?)", (uuid.uuid4().hex, name[:100], prompt[:4000], minutes * 60, time.time() + minutes * 60))
+        self._refresh_workflows()
+
+    def _toggle_workflow(self):
+        self._ensure_scheduler_table()
+        for ident in self.workflow_tree.selection():
+            rows = self.runtime.store.query("SELECT enabled FROM workflows WHERE id=?", (ident,), fetch=True)
+            if rows: self.runtime.store.query("UPDATE workflows SET enabled=? WHERE id=?", (1 - rows[0][0], ident))
+        self._refresh_workflows()
+
+    def _delete_workflow(self):
+        for ident in self.workflow_tree.selection(): self.runtime.store.query("DELETE FROM workflows WHERE id=?", (ident,))
+        self._refresh_workflows()
+
+    def _page_skills(self):
+        self._page_intro("Skills library", "Create reusable prompt instructions. Skills do not execute downloaded code.")
+        card, inner = self._card(self.page_frame, 14); card.pack(fill="both", expand=True)
+        bar = tk.Frame(inner, bg=SURFACE); bar.pack(fill="x", pady=(0, 10))
+        self._button(bar, "+ Create skill", self._add_skill, True, compact=True).pack(side="left")
+        self._button(bar, "Delete selected", self._delete_skill, compact=True).pack(side="left", padx=8)
+        self.skill_tree = ttk.Treeview(inner, columns=("description", "version"), show="tree headings")
+        self.skill_tree.heading("#0", text="SKILL"); self.skill_tree.heading("description", text="DESCRIPTION"); self.skill_tree.heading("version", text="VERSION")
+        self.skill_tree.column("#0", width=190); self.skill_tree.column("description", width=420); self.skill_tree.column("version", width=80)
+        self.skill_tree.pack(fill="both", expand=True); self._refresh_skills()
+
+    def _refresh_skills(self):
+        if not hasattr(self, "skill_tree") or not self.skill_tree.winfo_exists(): return
+        for item in self.skill_tree.get_children(): self.skill_tree.delete(item)
+        for index, skill in enumerate(self.skills.list()):
+            self.skill_tree.insert("", "end", iid=str(index), text=skill["name"], values=(skill.get("description", ""), skill.get("version", "1.0")))
+
+    def _add_skill(self):
+        name = simpledialog.askstring("Create skill", "Skill name:", parent=self.root)
+        if not name: return
+        prompt = simpledialog.askstring("Skill instructions", "What should this skill instruct the assistant to do?", parent=self.root)
+        if not prompt: return
+        try: self.skills.install({"name": name, "prompt": prompt}); self._refresh_skills()
+        except Exception as exc: messagebox.showerror("Skill", str(exc), parent=self.root)
+
+    def _delete_skill(self):
+        selected = self.skill_tree.selection()
+        if not selected: return
+        skill = self.skills.list()[int(selected[0])]
+        self.skills.remove(skill["name"]); self._refresh_skills()
+
+    def _page_computer(self):
+        self._page_intro("Browser control", "Opening a website always requires a fresh approval.")
+        card, inner = self._card(self.page_frame, 16); card.pack(fill="x")
+        self._label(inner, "HTTP / HTTPS ADDRESS", 8, MUTED, "bold").pack(anchor="w")
+        self.url_entry = tk.Entry(inner, font=(FONT, 10), relief="solid", bd=1)
+        self.url_entry.pack(fill="x", pady=(7, 10)); self.url_entry.insert(0, "https://")
+        self._button(inner, "Open with approval", self._open_approved_url, True, compact=True).pack(anchor="w")
+        self._label(inner, "Optional desktop screenshot and mouse/keyboard control require pyautogui and explicit per-action permission. No silent control is enabled.", 8, MUTED, wraplength=720, justify="left").pack(anchor="w", pady=(12, 0))
+
+    def _open_approved_url(self):
+        gate = PermissionGate(lambda action, details: messagebox.askyesno("JARVIS permission", "Allow this action?\n\n" + action + "\n" + details[:400], parent=self.root))
+        try: ComputerController(gate).open_url(self.url_entry.get().strip())
+        except Exception as exc: messagebox.showerror("Browser action", str(exc), parent=self.root)
+
+    def _page_integrations(self):
+        self._page_intro("Messaging integrations", "Use official provider APIs and keep tokens in your private credentials file.")
+        card, inner = self._card(self.page_frame, 16); card.pack(fill="x")
+        self._label(inner, "TELEGRAM BOT", 10, TEXT, "bold").pack(anchor="w")
+        self._label(inner, "Create a bot with Telegram BotFather, then add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to %APPDATA%\\JARVIS\\.env.", 9, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(4, 14))
+        self._label(inner, "WHATSAPP CLOUD API", 10, TEXT, "bold").pack(anchor="w")
+        self._label(inner, "Add WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_API_VERSION to your private .env file. Meta business permissions may be required.", 9, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(4, 14))
+        self._button(inner, "Open private credentials file", self._open_env, compact=True).pack(anchor="w")
+        self._label(inner, "Inbound webhook hosting and unattended sending are not enabled. Messaging adapters are available for explicitly configured local workflows.", 8, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(12, 0))
 
     def _page_intro(self, title, subtitle):
         intro = tk.Frame(self.page_frame, bg=BG)
