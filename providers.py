@@ -69,8 +69,8 @@ class ChatProvider:
 
 
 CLI_DEFAULTS = {
-    "gemini_cli": ["gemini", "--output-format", "text", "--approval-mode", "default", "-e", "none", "-p"],
-    "copilot_cli": ["copilot", "--deny-tool=write,shell,web_fetch,web_search", "-p"],
+    "gemini_cli": ["gemini", "--output-format", "text", "-p"],
+    "copilot_cli": ["copilot", "-p"],
     "codex_cli": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--color", "never"],
     "claude_cli": ["claude", "--output-format", "text", "--permission-mode", "plan", "-p"],
 }
@@ -146,15 +146,24 @@ class ProviderPool:
                 if item.get("base_url") and item.get("model") and (key or item.get("allow_no_key")):
                     self.providers.append(ChatProvider(
                         item.get("name", "custom"), item["base_url"], item["model"], key))
-        else:
-            for name, (url, env_name, default_model) in PRESETS.items():
-                key = os.environ.get(env_name, "") if env_name else ""
-                model = config.get(name + "_model", default_model)
-                if name == "ollama" or (key and model):
-                    if name == "ollama":
-                        url = config.get("ollama_openai_url", url)
-                        model = config.get("model", model)
-                    self.providers.append(ChatProvider(name, url, model, key))
+        # API-key providers remain discoverable even when CLI account providers are configured.
+        existing = {provider.name for provider in self.providers}
+        for name, (url, env_name, default_model) in PRESETS.items():
+            if name in existing:
+                continue
+            key = os.environ.get(env_name, "") if env_name else ""
+            model = config.get(name + "_model", default_model)
+            if name == "ollama":
+                url = config.get("ollama_openai_url", url)
+                model = config.get("model", model)
+                # Add local Ollama only when its server is reachable.
+                try:
+                    with urllib.request.urlopen(url.rsplit("/v1", 1)[0] + "/api/tags", timeout=1):
+                        self.providers.append(ChatProvider(name, url, model, key))
+                except (OSError, urllib.error.URLError):
+                    pass
+            elif key and model:
+                self.providers.append(ChatProvider(name, url, model, key))
 
     def ask(self, messages):
         if not self.providers:
