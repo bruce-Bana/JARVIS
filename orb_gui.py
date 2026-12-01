@@ -312,6 +312,8 @@ class JarvisApp:
         self.chat_entry.insert("1.0", "")
         self.multi_agent_var = tk.BooleanVar(value=False)
         tk.Checkbutton(inner, text="Multi-agent mode", variable=self.multi_agent_var, bg=SURFACE, fg=MUTED, activebackground=SURFACE, selectcolor=BLUE_PALE, font=(FONT, 8)).pack(anchor="w", pady=(7, 0))
+        self.active_skill = ""
+        self._button(inner, "Choose a skill", self._select_chat_skill, compact=True).pack(anchor="w", pady=(4, 0))
         self.chat_entry.bind("<Control-Return>", self._send_chat)
         self._button(
             composer, "Send  ↗", self._send_chat, True, compact=True
@@ -368,6 +370,15 @@ class JarvisApp:
                 lambda: self.chat_canvas.yview_moveto(1.0)
             )
 
+    def _select_chat_skill(self):
+        names = [item["name"] for item in self.skills.list()]
+        if not names:
+            messagebox.showinfo("Skills", "Create a skill in the Skills workspace first.", parent=self.root); return
+        choice = simpledialog.askstring("Choose skill", "Available skills:\\n" + "\\n".join(names), parent=self.root)
+        if choice and choice in names:
+            self.active_skill = choice
+            messagebox.showinfo("Skills", "Active skill: " + choice, parent=self.root)
+
     def _send_chat(self, event=None):
         if self.busy:
             return "break"
@@ -375,6 +386,11 @@ class JarvisApp:
         if not prompt:
             return "break"
         self.chat_entry.delete("1.0", "end")
+        if self.active_skill:
+            try:
+                prompt = "Apply these skill instructions:\\n" + self.skills.get_prompt(self.active_skill) + "\\n\\nUser request:\\n" + prompt
+            except KeyError:
+                self.active_skill = ""
         self._append_message("you", prompt)
         self.busy = True
         self.status_dot.configure(text="●  THINKING", fg=BLUE)
