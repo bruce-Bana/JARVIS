@@ -1,0 +1,118 @@
+"""Unified multi-provider router for JARVIS.
+
+Uses provider-issued API keys and OpenAI-compatible chat endpoints. Providers are
+tried in configured priority order; transient failures automatically fall through.
+"""
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+
+PRESETS = {
+    "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-4o-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"),
+    "cerebras": ("https://api.cerebras.ai/v1", "CEREBRAS_API_KEY", "llama-3.3-70b"),
+    "google": ("https://generativelanguage.googleapis.com/v1beta/openai", "GOOGLE_API_KEY", "gemini-2.5-flash"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "openrouter/auto"),
+    "together": ("https://api.together.xyz/v1", "TOGETHER_API_KEY", "meta-llama/Llama-3.3-70B-Instruct-Turbo"),
+    "deepseek": ("https://api.deepseek.com/v1", "DEEPSEEK_API_KEY", "deepseek-chat"),
+    "mistral": ("https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-small-latest"),
+    "fireworks": ("https://api.fireworks.ai/inference/v1", "FIREWORKS_API_KEY", "accounts/fireworks/models/llama-v3p3-70b-instruct"),
+    "sambanova": ("https://api.sambanova.ai/v1", "SAMBANOVA_API_KEY", "Meta-Llama-3.3-70B-Instruct"),
+    "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "meta/llama-3.3-70b-instruct"),
+    "perplexity": ("https://api.perplexity.ai", "PERPLEXITY_API_KEY", "sonar"),
+    "ollama": ("http://127.0.0.1:11434/v1", "", "qwen2.5:3b"),
+}
+
+
+def load_dotenv(path):
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8-sig") as stream:
+        for line in stream:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+class ProviderError(Exception):
+    pass
+
+
+class ChatProvider:
+    def __init__(self, name, base_url, model, api_key="", timeout=90):
+        self.name, self.base_url, self.model = name, base_url.rstrip("/"), model
+        self.api_key, self.timeout = api_key, timeout
+
+    def chat(self, messages):
+        payload = {"model": self.model, "messages": messages, "stream": False}
+        headers = {"Content-Type": "application/json", "User-Agent": "JARVIS/1.0"}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        req = urllib.request.Request(self.base_url + "/chat/completions",
+                                     data=json.dumps(payload).encode(),
+                                     headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            return data["choices"][0]["message"]["content"] or ""
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(500).decode("utf-8", "replace")
+            raise ProviderError(f"{self.name}: HTTP {exc.code}: {detail}") from exc
+        except (OSError, ValueError, KeyError, IndexError) as exc:
+            raise ProviderError(f"{self.name}: {exc}") from exc
+
+
+class ProviderPool:
+    """Provider aggregation with ordered fallback and simple cooldowns."""
+    def __init__(self, config):
+        self.config = config
+        self.providers = []
+        self.cooldowns = {}
+        load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+        configured = config.get("providers") or []
+        if configured:
+            for item in configured:
+                if not item.get("enabled", True):
+                    continue
+                env_name = item.get("api_key_env", "")
+                key = os.environ.get(env_name, "") if env_name else item.get("api_key", "")
+                if item.get("auth_type") == "oauth":
+                    key = os.environ.get(item.get("token_env", ""), "")
+                if item.get("base_url") and item.get("model") and (key or item.get("allow_no_key")):
+                    self.providers.append(ChatProvider(
+                        item.get("name", "custom"), item["base_url"], item["model"], key))
+        else:
+            for name, (url, env_name, default_model) in PRESETS.items():
+                key = os.environ.get(env_name, "") if env_name else ""
+                model = config.get(name + "_model", default_model)
+                if name == "ollama" or (key and model):
+                    if name == "ollama":
+                        url = config.get("ollama_openai_url", url)
+                        model = config.get("model", model)
+                    self.providers.append(ChatProvider(name, url, model, key))
+
+    def ask(self, messages):
+        if not self.providers:
+            raise ProviderError("No AI provider configured. Add an API key to .env or start Ollama.")
+        errors = []
+        now = time.time()
+        candidates = sorted(self.providers, key=lambda p: (
+            self.cooldowns.get(p.name, 0) > now,
+            next((x.get("priority", 100) for x in self.config.get("providers", [])
+                  if x.get("name") == p.name), 100)))
+        for provider in candidates:
+            if self.cooldowns.get(provider.name, 0) > now:
+                continue
+            try:
+                answer = provider.chat(messages)
+                self.cooldowns.pop(provider.name, None)
+                return answer, provider.name, provider.model
+            except ProviderError as exc:
+                errors.append(str(exc))
+                # Cool down failing endpoints briefly; fallback continues immediately.
+                self.cooldowns[provider.name] = time.time() + 20
+        raise ProviderError("All configured providers failed:\n" + "\n".join(errors))
