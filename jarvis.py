@@ -20,7 +20,8 @@ DEFAULT = {"name": "JARVIS", "model": "qwen2.5:3b",
 
 def config():
     c = dict(DEFAULT)
-    p = ROOT / "config.json"
+    appdata = Path.home() / "AppData" / "Roaming" / "JARVIS" / "config.json"
+    p = appdata if appdata.exists() else ROOT / "config.json"
     if p.exists():
         try:
             c.update(json.loads(p.read_text(encoding="utf-8")))
