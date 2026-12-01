@@ -100,15 +100,16 @@ class CLIProvider:
                     os.path.join(appdata, "JARVIS", "runtime", "node"),
                     env.get("PATH", "")
                 ])
-            argv = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c"] + argv
+            if argv[0].lower().endswith((".cmd", ".bat")):
+                argv = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c"] + argv
         try:
             completed = subprocess.run(
                 argv, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=self.timeout,
                 check=False, shell=False, env=env
             )
-        except FileNotFoundError as exc:
-            raise ProviderError(f"{self.name}: official CLI not installed or not on PATH") from exc
+        except OSError as exc:
+            raise ProviderError(f"{self.name}: could not start the official CLI: {exc}") from exc
         except subprocess.TimeoutExpired as exc:
             raise ProviderError(f"{self.name}: CLI timed out after {self.timeout}s") from exc
         if completed.returncode:
