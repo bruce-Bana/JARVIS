@@ -1,4 +1,4 @@
-"""Multi-provider Brain adapter; preserves the original local memory and UI server."""
+"""Multi-provider Brain adapter for the native JARVIS desktop application."""
 import os
 import time
 import jarvis
@@ -43,7 +43,8 @@ def create_runtime():
     return jarvis.Runtime(jarvis.config())
 
 def main():
-    jarvis.main()
+    from orb_gui import main as desktop_main
+    desktop_main()
 
 if __name__ == "__main__":
     main()
