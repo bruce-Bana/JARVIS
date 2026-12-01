@@ -1,8 +1,8 @@
 #define AppName "JARVIS"
-#define AppVersion "1.1.0"
+#define AppVersion "1.2.0"
 #define AppPublisher "Bruce Bana"
 #define AppURL "https://github.com/bruce-Bana/JARVIS"
-#define AppExe "orb_gui.exe"
+#define AppExe "JARVIS.exe"
 
 [Setup]
 AppId={{A6D1E2E9-AB5D-4F88-9A3D-0B4D5C1A2026}
@@ -34,12 +34,10 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "..\dist\JARVIS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+Name: "{group}\JARVIS"; Filename: "{app}\JARVIS.exe"; WorkingDir: "{app}"
 Name: "{group}\JARVIS Setup"; Filename: "{app}\setup_wizard.exe"; WorkingDir: "{app}"
-Name: "{group}\JARVIS Orb"; Filename: "{app}\orb_gui.exe"; WorkingDir: "{app}"
-Name: "{group}\JARVIS Dashboard"; Filename: "{app}\jarvis_multi.exe"; Parameters: "--no-browser"; WorkingDir: "{app}"
-Name: "{group}\JARVIS CLI"; Filename: "{app}\jarvis_multi.exe"; Parameters: "--cli"; WorkingDir: "{app}"
 Name: "{group}\Uninstall JARVIS"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\JARVIS"; Filename: "{app}\orb_gui.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\JARVIS"; Filename: "{app}\JARVIS.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\setup_wizard.exe"; Description: "Complete automatic JARVIS setup"; Flags: postinstall nowait skipifsilent
