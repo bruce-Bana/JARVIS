@@ -1,36 +1,42 @@
 # JARVIS
 
-A local-first personal AI assistant for Windows and desktop. JARVIS is being rebuilt as a clean, modular Python application with a modern HUD, CLI fallback, local memory and optional AI providers.
+A local-first personal desktop assistant with a floating animated orb, SQLite memory and a unified AI provider router. Designed for Windows 10/11 and modest hardware.
 
-## Foundation
-- Python standard-library server and SQLite storage
-- Responsive light-blue HUD with assistant orb, chat, quick actions and status panels
-- Ollama local-model support
-- Persistent notes and task list
-- Local-only HTTP binding and per-launch session token
-- Windows launcher and diagnostic command
+## New in this build
+- Floating, borderless animated particle orb with a transparent colour-key background on Windows.
+- Click the orb to open the chat panel; right-click and drag to move it.
+- Unified API provider pool with automatic fallback when a provider is down or rate-limited.
+- Presets for OpenAI, Groq, Cerebras, Google Gemini (OpenAI-compatible), OpenRouter, Together, DeepSeek, Mistral, Fireworks, SambaNova, NVIDIA NIM, Perplexity and local Ollama.
+- Custom OpenAI-compatible endpoints.
+- Generic OAuth 2.0 Authorization Code + PKCE helper for services that officially support desktop OAuth.
+- Existing browser HUD, local-only server, SQLite memory and tasks remain available.
 
 ## Run on Windows
 1. Install Python 3.10+.
-2. Optionally install Ollama and pull qwen2.5:3b.
-3. Double-click start-jarvis.bat.
-4. JARVIS opens its local dashboard.
+2. Copy `.env.example` to `.env` and add any API keys you own.
+3. Run `start-orb.bat` for the transparent floating orb.
+4. Run `start-jarvis.bat` for the browser dashboard, or `start-cli.bat` for terminal mode.
+5. Optional local mode: install Ollama and pull `qwen2.5:3b`.
 
-Without Ollama, the dashboard, memory, tasks and built-in commands still work. Copy config.example.json to config.json to customise the model.
+No third-party Python packages are required. The orb uses Tkinter, which is included with standard Windows Python installations.
 
-## Roadmap
-- [x] Local HUD, orb, chat and status dashboard
-- [x] SQLite memory and task foundation
-- [x] Ollama adapter
-- [ ] Specialist agents and tool orchestration
-- [ ] Browser automation with approvals
-- [ ] Document search / RAG
-- [ ] Voice input, speech output and interruption
-- [ ] Telegram and Android integrations
-- [ ] Schedules, skills and plugin permissions
-- [ ] Windows packaging and release builds
+## Provider aggregation
+JARVIS uses a FreeLLMAPI-style aggregator pattern: one router, multiple provider endpoints, ordered fallback and short cooldowns for failed endpoints. Each provider's own API key and model ID are used. It does not bypass rate limits, scrape provider sessions or reuse another app's private credentials. Free-tier availability, quotas, model IDs and pricing can change; check the official provider dashboard.
+
+See [docs/PROVIDERS.md](docs/PROVIDERS.md) for setup and [docs/OAUTH.md](docs/OAUTH.md) for OAuth requirements.
+
+## OAuth support
+OAuth is provider-specific. JARVIS includes a PKCE helper for providers that officially allow public desktop clients. Provider-specific client IDs, endpoints, scopes, refresh and secure token storage must be configured according to each provider's published documentation. The helper does not extract tokens from installed apps or impersonate private clients.
 
 ## Safety
-JARVIS binds to loopback only. Do not expose its server to the public internet. Device, shell and browser actions must use explicit permission gates. Never commit API keys.
+- Never commit `.env` or real API keys.
+- The browser server binds to 127.0.0.1 only; do not expose it publicly.
+- OAuth tokens are sensitive; the generic helper returns them to the calling process and does not persist them.
+- Shell, browser, device-control and other computer actions must use explicit permission gates before they are enabled.
 
-MIT licensed. See LICENSE.
+## Tests
+```powershell
+python -m unittest discover -s tests -v
+```
+
+MIT licensed. See [LICENSE](LICENSE).
