@@ -20,16 +20,16 @@ jobs:
         run: |
           python -m py_compile jarvis.py jarvis_multi.py providers.py oauth_pkce.py orb_gui.py
           python -m unittest discover -s tests -v
-      - name: Build orb executable
-        run: pyinstaller --noconfirm --clean --windowed --name orb_gui --add-data "web;web" orb_gui.py
-      - name: Build dashboard and CLI executable
-        run: pyinstaller --noconfirm --clean --console --name jarvis_multi --add-data "web;web" jarvis_multi.py
+      - name: Build standalone orb executable
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name orb_gui --add-data "web;web" orb_gui.py
+      - name: Build standalone dashboard and CLI executable
+        run: pyinstaller --noconfirm --clean --onefile --console --name jarvis_multi --add-data "web;web" jarvis_multi.py
       - name: Assemble installer payload
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/JARVIS | Out-Null
-          Copy-Item dist/orb_gui/* dist/JARVIS/ -Recurse -Force
-          Copy-Item dist/jarvis_multi/* dist/JARVIS/ -Recurse -Force
+          Copy-Item dist/orb_gui.exe dist/JARVIS/orb_gui.exe -Force
+          Copy-Item dist/jarvis_multi.exe dist/JARVIS/jarvis_multi.exe -Force
           Copy-Item .env.example dist/JARVIS/.env.example -Force
           Copy-Item README.md dist/JARVIS/README.md -Force
       - name: Compile Inno Setup installer
