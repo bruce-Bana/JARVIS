@@ -40,6 +40,8 @@ class JarvisApp:
         self.orchestrator = AgentOrchestrator(self.runtime.brain.pool) if hasattr(self.runtime.brain, 'pool') else None
         self.knowledge = KnowledgeBase(self.runtime.store)
         self.skills = SkillRegistry(Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'JARVIS' / 'skills')
+        self.scheduler = WorkflowScheduler(self.runtime.store, lambda name, prompt: threading.Thread(target=lambda: self.runtime.brain.ask('Scheduled workflow: ' + name + '\\n' + prompt), daemon=True).start())
+        self.scheduler.start()
         self.events = queue.Queue()
         self.busy = False
         self.page = "Chat"
@@ -819,6 +821,7 @@ class JarvisApp:
 
     def close(self):
         try:
+            self.scheduler.stop()
             self.runtime.store.close()
         finally:
             self.root.destroy()
