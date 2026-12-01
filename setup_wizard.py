@@ -166,30 +166,66 @@ def build_environment(node_path=None):
     return env
 
 
-def package_entrypoint(package, binary, node_path=None):
-    """Return a verified [node.exe, package-entry.js] pair for an installed CLI."""
-    package_dir = NPM_BIN / "node_modules" / Path(package)
-    manifest_path = package_dir / "package.json"
-    if not manifest_path.is_file():
-        return None
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    bins = manifest.get("bin", {})
-    script = bins if isinstance(bins, str) else bins.get(binary)
-    if not script and isinstance(bins, dict) and bins:
-        script = next(iter(bins.values()))
-    if not script:
-        return None
-    entry = (package_dir / script).resolve()
-    if not entry.is_relative_to(package_dir.resolve()) or not entry.is_file():
-        return None
-    runtime = find_node_runtime()
+def node_modules_roots(node_path=None, npm_cli=None):
+    """Find both JARVIS-managed and existing system-wide npm package locations."""
+    roots = [NPM_BIN / "node_modules"]
+    runtime = find_node_runtime() if not node_path else None
+    node = node_path or (runtime[0] if runtime else None)
+    npm = npm_cli or (runtime[1] if runtime else None)
+    if node and npm:
+        try:
+            result = subprocess.run(
+                [node, npm, "root", "-g"], capture_output=True, text=True,
+                timeout=12, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+            global_root = Path((result.stdout or "").strip())
+            if result.returncode == 0 and global_root.is_dir():
+                roots.append(global_root)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    # npm's standard Windows global prefix is also commonly on PATH.
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if entry:
+            candidate = Path(entry) / "node_modules"
+            if candidate.is_dir():
+                roots.append(candidate)
+    unique = []
+    seen = set()
+    for root in roots:
+        key = str(root.resolve()).casefold()
+        if key not in seen:
+            seen.add(key)
+            unique.append(root)
+    return unique
+
+
+def package_entrypoint(package, binary, node_path=None, search_roots=None):
+    """Return a verified [node.exe, package-entry.js] pair from any npm prefix."""
+    runtime = find_node_runtime() if not node_path else None
     node = node_path or (runtime[0] if runtime else None)
     if not node or not Path(node).is_file():
         return None
-    return [str(Path(node).resolve()), str(entry)]
+    roots = search_roots if search_roots is not None else node_modules_roots(node)
+    for root in roots:
+        package_dir = Path(root) / Path(package)
+        manifest_path = package_dir / "package.json"
+        if not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        bins = manifest.get("bin", {})
+        script = bins if isinstance(bins, str) else bins.get(binary)
+        if not script and isinstance(bins, dict) and bins:
+            script = next(iter(bins.values()))
+        if not script:
+            continue
+        entry = (package_dir / script).resolve()
+        if entry.is_relative_to(package_dir.resolve()) and entry.is_file():
+            return [str(Path(node).resolve()), str(entry)]
+    return None
 
 
 def read_user_config():
@@ -215,8 +251,9 @@ def merge_provider_config(node_path, log):
     if not isinstance(providers, list):
         raise RuntimeError("The providers setting in config.json must be a list.")
 
+    roots = node_modules_roots(node_path)
     for index, (_, key, binary, package, args, _) in enumerate(PROVIDERS):
-        entry = package_entrypoint(package, binary, node_path)
+        entry = package_entrypoint(package, binary, node_path, roots)
         if not entry:
             raise RuntimeError("Installed CLI entrypoint not found: " + package)
         existing = next(
@@ -254,8 +291,9 @@ def detect_components():
         rows.append(("Node.js 22+ runtime", "Missing", "Will use private JARVIS runtime"))
         node_path = None
 
+    roots = node_modules_roots(node_path) if node_path else []
     for display, _, binary, package, _, _ in PROVIDERS:
-        installed = package_entrypoint(package, binary, node_path) if node_path else None
+        installed = package_entrypoint(package, binary, node_path, roots) if node_path else None
         rows.append((
             display + " CLI",
             "Installed" if installed else "Missing",
@@ -289,8 +327,9 @@ def install_missing(log):
     NPM_BIN.mkdir(parents=True, exist_ok=True)
     env = build_environment(node_path)
 
+    roots = node_modules_roots(node_path, npm_cli)
     for display, _, binary, package, _, _ in PROVIDERS:
-        if package_entrypoint(package, binary, node_path):
+        if package_entrypoint(package, binary, node_path, roots):
             log(display + " is already installed. Skipping.")
             continue
 
@@ -311,7 +350,7 @@ def install_missing(log):
                 "Could not install " + package + ". "
                 + (result.stderr or result.stdout or "npm returned an error")[-1200:]
             )
-        if not package_entrypoint(package, binary, node_path):
+        if not package_entrypoint(package, binary, node_path, roots):
             raise RuntimeError(package + " installed, but its CLI entrypoint did not verify.")
         log(display + " installed and verified.")
 
@@ -327,8 +366,9 @@ def launch_login_windows(log):
     node_path = runtime[0]
     env = build_environment(node_path)
     opened = 0
+    roots = node_modules_roots(node_path, runtime[1])
     for display, _, binary, package, _, login_args in PROVIDERS:
-        entry = package_entrypoint(package, binary, node_path)
+        entry = package_entrypoint(package, binary, node_path, roots)
         if not entry:
             log(display + " is not installed. Run Install missing components first.")
             continue
