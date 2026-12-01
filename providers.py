@@ -95,8 +95,12 @@ class CLIProvider:
         if os.name == "nt":
             appdata = os.environ.get("APPDATA")
             if appdata:
+                # Provider commands use an absolute node.exe path. Add its directory
+                # as well so child processes can find Node even when it is system-wide.
+                runtime_dir = os.path.dirname(os.path.abspath(argv[0]))
                 env["PATH"] = os.pathsep.join([
                     os.path.join(appdata, "JARVIS", "npm"),
+                    runtime_dir,
                     os.path.join(appdata, "JARVIS", "runtime", "node"),
                     env.get("PATH", "")
                 ])
