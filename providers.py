@@ -95,7 +95,11 @@ class CLIProvider:
         if os.name == "nt":
             appdata = os.environ.get("APPDATA")
             if appdata:
-                env["PATH"] = os.path.join(appdata, "npm") + os.pathsep + env.get("PATH", "")
+                env["PATH"] = os.pathsep.join([
+                    os.path.join(appdata, "JARVIS", "npm"),
+                    os.path.join(appdata, "JARVIS", "runtime", "node"),
+                    env.get("PATH", "")
+                ])
             argv = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c"] + argv
         try:
             completed = subprocess.run(
