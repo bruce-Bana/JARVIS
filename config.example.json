@@ -1,0 +1,7 @@
+{
+  "name": "JARVIS",
+  "model": "qwen2.5:3b",
+  "ollama_url": "http://127.0.0.1:11434",
+  "port": 8765,
+  "data_dir": "~/.jarvis"
+}
