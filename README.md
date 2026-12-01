@@ -10,6 +10,7 @@ JARVIS launches directly into one native Windows application. It includes:
 - **Task manager** for creating, completing and deleting tasks.
 - **Provider manager** for configured AI clients and credential setup.
 - **Settings** for local storage and application information.
+- **Advanced foundations** for bounded multi-agent planning, local document retrieval, recurring prompt scheduling, declarative skills, permission-gated browser/desktop controls, and official Telegram/WhatsApp API adapters.
 - Native Tkinter controls; no HTML frontend, browser dashboard, Electron, webview, .bat or .cmd launchers.
 
 ## Smart Windows installer
@@ -36,6 +37,10 @@ Install Python 3.10+ and run:
     python orb_gui.py
 
 The desktop application is the normal user experience. There is no terminal-first product launcher.
+
+## Advanced capability status
+
+The current advanced modules are local-first foundations, not a claim that every autonomous integration is production-complete. Document retrieval currently supports TXT, Markdown, RST, CSV and LOG files. Browser opening and optional desktop actions require a fresh approval; desktop automation needs optional `pyautogui`. Telegram and WhatsApp adapters require credentials from the official services; inbound webhook hosting and unattended message dispatch are not enabled. Skills are declarative prompt templates and do not execute downloaded code. Multi-agent orchestration makes bounded specialist passes through configured providers. Scheduled workflows store recurring prompts in SQLite.
 
 ## Provider routing
 
