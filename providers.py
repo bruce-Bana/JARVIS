@@ -67,6 +67,47 @@ class ChatProvider:
             raise ProviderError(f"{self.name}: {exc}") from exc
 
 
+CLI_DEFAULTS = {
+    "gemini_cli": ["gemini", "-p"],
+    "copilot_cli": ["copilot", "-p"],
+    "codex_cli": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--color", "never"],
+    "claude_cli": ["claude", "-p", "--output-format", "text", "--permission-mode", "plan"],
+}
+
+
+class CLIProvider:
+    """Call a vendor's installed official CLI; its own login flow owns its credentials."""
+    def __init__(self, name, command, timeout=180):
+        self.name, self.command, self.timeout = name, list(command), timeout
+        self.model = "managed-by-provider-cli"
+
+    def chat(self, messages):
+        prompt = "\\n\\n".join(
+            ("User: " if m["role"] == "user" else "Assistant: ") + m["content"]
+            for m in messages if m["role"] in ("user", "assistant")
+        )
+        system = next((m["content"] for m in messages if m["role"] == "system"), "")
+        if system:
+            prompt = "System instructions: " + system + "\\n\\n" + prompt
+        try:
+            completed = __import__("subprocess").run(
+                self.command + [prompt], capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=self.timeout,
+                check=False, shell=False
+            )
+        except FileNotFoundError as exc:
+            raise ProviderError(f"{self.name}: official CLI not installed or not on PATH") from exc
+        except __import__("subprocess").TimeoutExpired as exc:
+            raise ProviderError(f"{self.name}: CLI timed out after {self.timeout}s") from exc
+        if completed.returncode:
+            detail = (completed.stderr or completed.stdout or "CLI returned an error").strip()
+            raise ProviderError(f"{self.name}: {detail[-1200:]}")
+        answer = (completed.stdout or "").strip()
+        if not answer:
+            raise ProviderError(f"{self.name}: CLI returned empty output")
+        return answer
+
+
 class ProviderPool:
     """One model interface over many providers, with ordered fallback and cooldowns."""
     def __init__(self, config):
@@ -79,6 +120,14 @@ class ProviderPool:
                 if not item.get("enabled", True):
                     continue
                 key = ""
+                if item.get("auth_type") == "cli":
+                    command = item.get("command") or CLI_DEFAULTS.get(item.get("name"))
+                    if command:
+                        self.providers.append(CLIProvider(item.get("name", "cli"), command,
+                                                          int(item.get("timeout", 180))))
+                    else:
+                        self.setup_errors.append(f"{item.get('name','CLI')}: no CLI command configured")
+                    continue
                 if item.get("auth_type") == "oauth":
                     oauth_config = item.get("oauth") or {}
                     if not oauth_config:
