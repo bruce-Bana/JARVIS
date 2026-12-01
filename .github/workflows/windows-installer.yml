@@ -25,12 +25,15 @@ jobs:
         run: pyinstaller --noconfirm --clean --onefile --windowed --name orb_gui --add-data "web;web" orb_gui.py
       - name: Build standalone dashboard and CLI executable
         run: pyinstaller --noconfirm --clean --onefile --console --name jarvis_multi --add-data "web;web" jarvis_multi.py
+      - name: Build first-run setup wizard
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name setup_wizard setup_wizard.py
       - name: Assemble installer payload
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/JARVIS | Out-Null
           Copy-Item dist/orb_gui.exe dist/JARVIS/orb_gui.exe -Force
           Copy-Item dist/jarvis_multi.exe dist/JARVIS/jarvis_multi.exe -Force
+          Copy-Item dist/setup_wizard.exe dist/JARVIS/setup_wizard.exe -Force
           Copy-Item .env.example dist/JARVIS/.env.example -Force
           Copy-Item config.example.json dist/JARVIS/config.example.json -Force
           Copy-Item README.md dist/JARVIS/README.md -Force
