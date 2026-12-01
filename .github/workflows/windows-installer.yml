@@ -21,18 +21,15 @@ jobs:
         run: |
           python -m py_compile jarvis.py jarvis_multi.py providers.py oauth_pkce.py orb_gui.py setup_wizard.py
           python -m unittest discover -s tests -v
-      - name: Build native orb executable
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name orb_gui orb_gui.py
-      - name: Build native terminal executable
-        run: pyinstaller --noconfirm --clean --onefile --console --name jarvis_multi jarvis_multi.py
+      - name: Build complete native JARVIS application
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name JARVIS orb_gui.py
       - name: Build first-run setup wizard
         run: pyinstaller --noconfirm --clean --onefile --windowed --name setup_wizard setup_wizard.py
       - name: Assemble installer payload
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/JARVIS | Out-Null
-          Copy-Item dist/orb_gui.exe dist/JARVIS/orb_gui.exe -Force
-          Copy-Item dist/jarvis_multi.exe dist/JARVIS/jarvis_multi.exe -Force
+          Copy-Item dist/JARVIS.exe dist/JARVIS/JARVIS.exe -Force
           Copy-Item dist/setup_wizard.exe dist/JARVIS/setup_wizard.exe -Force
           Copy-Item .env.example dist/JARVIS/.env.example -Force
           Copy-Item config.example.json dist/JARVIS/config.example.json -Force
