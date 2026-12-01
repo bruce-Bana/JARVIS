@@ -2,7 +2,6 @@
 import argparse
 import json
 import os
-import secrets
 import sqlite3
 import threading
 import time
@@ -119,9 +118,7 @@ class Runtime:
         self.c = c
         self.store = Store(str(Path(c["data_dir"]) / "jarvis.sqlite3"))
         self.brain = Brain(c, self.store)
-        self.token = secrets.token_urlsafe(24)
         self.started = time.time()
-        self.busy = False
 
     def state(self):
         tasks = self.store.query("SELECT id,title,done FROM tasks ORDER BY id DESC LIMIT 30",
@@ -136,114 +133,18 @@ class Runtime:
                 "messages": [{"role": r, "content": v} for r, v in msgs]}
 
 
-class Handler(BaseHTTPRequestHandler):
-    runtime = None
-
-    def log_message(self, *args):
-        pass
-
-    def json(self, status, data):
-        raw = json.dumps(data).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def auth(self):
-        return secrets.compare_digest(self.headers.get("X-Jarvis-Token", ""),
-                                      self.runtime.token)
-
-    def do_GET(self):
-        path = urlparse(self.path).path
-        if path == "/":
-            raw = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-            raw = raw.replace("__TOKEN__", self.runtime.token).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-            return
-        if path in ("/app.js", "/style.css"):
-            name = path[1:]
-            raw = (ROOT / "web" / name).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/javascript" if name.endswith(".js") else "text/css")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-            return
-        if not self.auth():
-            return self.json(401, {"error": "unauthorised"})
-        if path == "/api/state":
-            return self.json(200, self.runtime.state())
-        if path == "/api/health":
-            return self.json(200, {"ok": True})
-        return self.json(404, {"error": "not found"})
-
-    def do_POST(self):
-        if not self.auth():
-            return self.json(401, {"error": "unauthorised"})
-        try:
-            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
-        except ValueError:
-            return self.json(400, {"error": "invalid JSON"})
-        path = urlparse(self.path).path
-        s = self.runtime.store
-        if path == "/api/chat":
-            prompt = str(data.get("text", "")).strip()
-            if not prompt:
-                return self.json(400, {"error": "empty message"})
-            if self.runtime.busy:
-                return self.json(409, {"error": "JARVIS is busy"})
-            self.runtime.busy = True
-
-            def work():
-                try:
-                    self.runtime.brain.ask(prompt)
-                finally:
-                    self.runtime.busy = False
-
-            threading.Thread(target=work, daemon=True).start()
-            return self.json(202, {"accepted": True})
-        if path == "/api/memory":
-            note = str(data.get("content", "")).strip()
-            if not note:
-                return self.json(400, {"error": "empty memory"})
-            try:
-                s.query("INSERT INTO memories(content,at) VALUES(?,?)", (note[:1000], time.time()))
-            except sqlite3.IntegrityError:
-                pass
-            return self.json(200, {"ok": True})
-        if path == "/api/tasks":
-            title = str(data.get("title", "")).strip()
-            if not title:
-                return self.json(400, {"error": "empty task"})
-            s.query("INSERT INTO tasks(title,at) VALUES(?,?)", (title[:240], time.time()))
-            return self.json(200, {"ok": True})
-        if path == "/api/tasks/toggle":
-            try:
-                s.query("UPDATE tasks SET done=1-done WHERE id=?", (int(data["id"]),))
-            except (KeyError, ValueError):
-                return self.json(400, {"error": "invalid task id"})
-            return self.json(200, {"ok": True})
-        return self.json(404, {"error": "not found"})
-
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--doctor", action="store_true")
-    parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--cli", action="store_true")
+    parser = argparse.ArgumentParser(description="JARVIS native assistant terminal")
+    parser.add_argument("--doctor", action="store_true", help="check local runtime and Ollama")
+    parser.add_argument("--cli", action="store_true", help="start terminal mode")
     args = parser.parse_args()
     c = config()
     if args.doctor:
         import sys
         print("JARVIS diagnostic")
-        print("Python", sys.version.split()[0])
-        print("Data", c["data_dir"])
+        print("Python:", sys.version.split()[0])
+        print("Data:", c["data_dir"])
         try:
             with urllib.request.urlopen(c["ollama_url"].rstrip("/") + "/api/tags", timeout=2) as response:
                 print("Ollama online:", json.loads(response.read()).get("models", []))
@@ -251,32 +152,20 @@ def main():
             print("Ollama offline (optional)")
         return
     rt = Runtime(c)
-    if args.cli:
-        print("JARVIS CLI · type help or exit")
-        try:
-            while True:
-                prompt = input("You > ").strip()
-                if prompt.lower() in ("exit", "quit"):
-                    break
-                if prompt:
-                    print("JARVIS > " + rt.brain.ask(prompt))
-        except (KeyboardInterrupt, EOFError):
-            print("\nGoodbye.")
-        finally:
-            rt.store.close()
-        return
-    cls = type("JARVISHandler", (Handler,), {"runtime": rt})
-    http = ThreadingHTTPServer(("127.0.0.1", int(c["port"])), cls)
-    url = "http://127.0.0.1:" + str(c["port"]) + "/"
-    print("JARVIS online:", url, "| Ctrl+C to stop")
-    if not args.no_browser:
-        threading.Timer(.6, lambda: webbrowser.open(url)).start()
+    print("JARVIS terminal · type help or exit")
     try:
-        http.serve_forever()
+        while True:
+            try:
+                prompt = input("You > ").strip()
+            except EOFError:
+                break
+            if prompt.lower() in ("exit", "quit"):
+                break
+            if prompt:
+                print("JARVIS > " + rt.brain.ask(prompt))
     except KeyboardInterrupt:
-        print("Stopping JARVIS…")
+        print("\\nGoodbye.")
     finally:
-        http.server_close()
         rt.store.close()
 
 

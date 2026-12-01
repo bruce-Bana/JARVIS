@@ -119,9 +119,17 @@ def package_entrypoint(package, binary):
 
 
 def launch_terminal(args, env):
-    command_line = subprocess.list2cmdline(args)
+    # Open the vendor's interactive login flow in PowerShell, never through cmd.exe.
+    def quote(value):
+        return "'" + str(value).replace("'", "''") + "'"
+    command = "& " + " ".join(quote(part) for part in args)
+    command = "$env:PATH = " + quote(env.get("PATH", "")) + "; " + command
+    powershell = os.path.join(
+        os.environ.get("WINDIR", r"C:\\Windows"), "System32", "WindowsPowerShell",
+        "v1.0", "powershell.exe"
+    )
     return subprocess.Popen(
-        [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/k", command_line],
+        [powershell, "-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", command],
         cwd=str(USER_DIR), env=env, creationflags=subprocess.CREATE_NEW_CONSOLE
     )
 

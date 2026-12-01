@@ -1,5 +1,5 @@
 #define AppName "JARVIS"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppPublisher "Bruce Bana"
 #define AppURL "https://github.com/bruce-Bana/JARVIS"
 #define AppExe "orb_gui.exe"

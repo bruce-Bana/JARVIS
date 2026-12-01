@@ -21,10 +21,10 @@ jobs:
         run: |
           python -m py_compile jarvis.py jarvis_multi.py providers.py oauth_pkce.py orb_gui.py setup_wizard.py
           python -m unittest discover -s tests -v
-      - name: Build standalone orb executable
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name orb_gui --add-data "web;web" orb_gui.py
-      - name: Build standalone dashboard and CLI executable
-        run: pyinstaller --noconfirm --clean --onefile --console --name jarvis_multi --add-data "web;web" jarvis_multi.py
+      - name: Build native orb executable
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name orb_gui orb_gui.py
+      - name: Build native terminal executable
+        run: pyinstaller --noconfirm --clean --onefile --console --name jarvis_multi jarvis_multi.py
       - name: Build first-run setup wizard
         run: pyinstaller --noconfirm --clean --onefile --windowed --name setup_wizard setup_wizard.py
       - name: Assemble installer payload
