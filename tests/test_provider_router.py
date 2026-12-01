@@ -54,6 +54,16 @@ class ProviderRouterTests(unittest.TestCase):
         self.assertEqual(len(pool.providers), 1)
         self.assertIsInstance(pool.providers[0], CLIProvider)
 
+
+    def test_api_key_provider_is_kept_when_cli_accounts_are_configured(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": "groq-secret"}):
+            pool = ProviderPool({"providers": [
+                {"name": "gemini_cli", "auth_type": "cli", "enabled": True, "priority": 1}
+            ]})
+        names = {provider.name for provider in pool.providers}
+        self.assertIn("gemini_cli", names)
+        self.assertIn("groq", names)
+
     def test_no_key_does_not_add_custom_provider(self):
         with patch.dict(os.environ, {}, clear=True):
             pool = ProviderPool({"providers": [{
