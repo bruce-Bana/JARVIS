@@ -1,6 +1,7 @@
 """JARVIS local-first assistant server. Standard library only."""
 import argparse
 import json
+import os
 import secrets
 import sqlite3
 import threading
@@ -20,7 +21,8 @@ DEFAULT = {"name": "JARVIS", "model": "qwen2.5:3b",
 
 def config():
     c = dict(DEFAULT)
-    appdata = Path.home() / "AppData" / "Roaming" / "JARVIS" / "config.json"
+    appdata_root = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+    appdata = appdata_root / "JARVIS" / "config.json"
     p = appdata if appdata.exists() else ROOT / "config.json"
     if p.exists():
         try:
