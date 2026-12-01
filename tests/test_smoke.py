@@ -13,6 +13,12 @@ class ProjectSmokeTests(unittest.TestCase):
         for feature in ("def _page_chat", "def _page_memory", "def _page_tasks", "def _page_providers", "def _page_settings"):
             self.assertIn(feature, app)
         self.assertIn("class JarvisApp", app)
+        setup = (root / "setup_wizard.py").read_text(encoding="utf-8")
+        for feature in ("def detect_components", "def install_missing", "def merge_provider_config"):
+            self.assertIn(feature, setup)
+        self.assertIn("already installed. Skipping.", setup)
+        self.assertIn("def launch_login_windows", setup)
+        self.assertIn("Existing settings and custom providers were preserved.", setup)
 
     def test_project_has_no_web_or_batch_frontend(self):
         root = Path(__file__).resolve().parents[1]
