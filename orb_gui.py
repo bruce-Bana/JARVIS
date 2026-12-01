@@ -16,6 +16,7 @@ from autonomy import AgentOrchestrator, WorkflowScheduler
 from knowledge import KnowledgeBase
 from skills import SkillRegistry
 from permissions import PermissionGate, ComputerController
+from integrations import TelegramBot, WhatsAppCloud
 
 # Calm, high-contrast light-blue workspace palette.
 BG = "#edf4fa"
@@ -767,8 +768,39 @@ class JarvisApp:
         self._label(inner, "Create a bot with Telegram BotFather, then add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to %APPDATA%\\JARVIS\\.env.", 9, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(4, 14))
         self._label(inner, "WHATSAPP CLOUD API", 10, TEXT, "bold").pack(anchor="w")
         self._label(inner, "Add WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_API_VERSION to your private .env file. Meta business permissions may be required.", 9, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(4, 14))
-        self._button(inner, "Open private credentials file", self._open_env, compact=True).pack(anchor="w")
-        self._label(inner, "Inbound webhook hosting and unattended sending are not enabled. Messaging adapters are available for explicitly configured local workflows.", 8, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(12, 0))
+        buttons = tk.Frame(inner, bg=SURFACE); buttons.pack(fill="x")
+        self._button(buttons, "Open credentials", self._open_env, compact=True).pack(side="left")
+        self._button(buttons, "Send Telegram test", self._send_telegram_test, compact=True).pack(side="left", padx=7)
+        self._button(buttons, "Send WhatsApp test", self._send_whatsapp_test, compact=True).pack(side="left")
+        self._label(inner, "Inbound webhook hosting and unattended sending are not enabled. Test messages are sent only after you click a button and confirm the destination.", 8, MUTED, wraplength=730, justify="left").pack(anchor="w", pady=(12, 0))
+
+    def _send_telegram_test(self):
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        if not token:
+            messagebox.showinfo("Telegram", "Add TELEGRAM_BOT_TOKEN to your private credentials file first.", parent=self.root); return
+        chat = simpledialog.askstring("Telegram test", "Telegram chat ID:", parent=self.root)
+        if not chat: return
+        body = simpledialog.askstring("Telegram test", "Message to send:", initialvalue="JARVIS connection test", parent=self.root)
+        if not body: return
+        try:
+            result = TelegramBot(token).send(chat, body)
+            messagebox.showinfo("Telegram", "Message sent." if result.get("ok") else str(result), parent=self.root)
+        except Exception as exc: messagebox.showerror("Telegram", str(exc), parent=self.root)
+
+    def _send_whatsapp_test(self):
+        token = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
+        phone_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
+        if not token or not phone_id:
+            messagebox.showinfo("WhatsApp", "Add WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID to your private credentials file first.", parent=self.root); return
+        recipient = simpledialog.askstring("WhatsApp test", "Recipient phone number with country code:", parent=self.root)
+        if not recipient: return
+        body = simpledialog.askstring("WhatsApp test", "Message to send:", initialvalue="JARVIS connection test", parent=self.root)
+        if not body: return
+        version = os.environ.get("WHATSAPP_API_VERSION", "v21.0")
+        try:
+            WhatsAppCloud(token, phone_id, version).send(recipient, body)
+            messagebox.showinfo("WhatsApp", "Message accepted by the WhatsApp API.", parent=self.root)
+        except Exception as exc: messagebox.showerror("WhatsApp", str(exc), parent=self.root)
 
     def _page_intro(self, title, subtitle):
         intro = tk.Frame(self.page_frame, bg=BG)
